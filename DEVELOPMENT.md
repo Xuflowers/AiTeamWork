@@ -2,6 +2,41 @@
 
 > **这是本仓库的 AI 入口文件。** 任何组员在自己的分支上启动 AI 编程时，AI 必须首先读取本文件 + `GLOSSARY.md` + `docs/技术规范.md` 中自己负责的模块章节。
 
+---
+
+## 零、快速启动（每位组员必须完成一次）
+
+```bash
+# === 后端 ===
+cd backend
+pip install -r requirements.txt
+copy .env.example .env              # Windows PowerShell
+# 编辑 .env：填 DATABASE_URL = mysql://user:pass@127.0.0.1:3306/poetry_platform
+# 建库：CREATE DATABASE poetry_platform CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+python manage.py migrate            # 首次运行，生成所有表
+python manage.py seed_admin         # 🔥 必须跑！创建演示管理员
+python manage.py runserver          # → http://127.0.0.1:8000/api/v1/
+
+# === 前端 ===
+cd frontend
+npm install
+copy .env.example .env              # Windows PowerShell（前端 .env 可选）
+npm run dev                         # → http://localhost:5173  （自动代理 /api → 8000）
+```
+
+### 🔑 演示账号
+
+| 角色 | 用户名 | 密码 | 用途 |
+| --- | --- | --- | --- |
+| **管理员** | `admin` | `123456` | 登录后菜单显示"诗词库管理 / 用户管理"，可访问所有 /api/v1/admin/* 接口 |
+| **普通用户** | 自己注册 | 自己设 | 进入 `/auth/register` 页面注册，role 自动设为 USER |
+
+> ⚠️ 这是**本地开发专用**账号，密码极弱。正式上线前必须清理。
+> 密码通过 Django 内置 set_password（PBKDF2-SHA256 加盐哈希）存储，**严禁明文、严禁 MD5**。
+> 如果需要重置管理员账号：`python manage.py seed_admin`（幂等，已存在时仅重设密码）。
+
+---
+
 ## 一、我的身份与职责（每位组员的 AI 拉取指令）
 
 每位组员在开始自己的功能分支前，必须把下方对应段落**原样复制给你的 AI**（或粘贴到 Claude Code / Copilot 的系统提示）。**AI 必须先读取这些文件再动代码。**
