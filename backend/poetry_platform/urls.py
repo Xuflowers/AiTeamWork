@@ -1,22 +1,19 @@
 """
 URL configuration for poetry_platform project.
 
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/4.2/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
+统一前缀：/api/v1/（所有业务接口挂在这里，admin 除外）
 """
+
 from django.contrib import admin
-from django.urls import path
+from django.urls import path, include
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+
+    # API v1 —— 按模块前缀分，各自 app 内实现 views + urls.py
+    path('api/v1/', include('users.urls')),      # M1 登录/注册 + M5 管理员
+    path('api/v1/', include('poems.urls')),      # M2 诗词库
+    path('api/v1/', include('challenge.urls')),  # M3 闯关
+    path('api/v1/', include('review.urls')),     # M4 复习
+    path('api/v1/', include('poets.urls')),      # M6 诗人生平时间线
 ]
