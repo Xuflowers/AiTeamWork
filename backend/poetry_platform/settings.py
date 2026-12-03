@@ -137,20 +137,11 @@ else:
 # 密码校验
 # ============================================================================
 
-# ============================================================================
-# 自定义用户模型（users.CustomUser 替代内置 User，加 role 字段）
-# 注意：必须在第一次 migrate 之前设好；当前项目尚未 migrate，安全。
-# ============================================================================
-
-AUTH_USER_MODEL = 'users.CustomUser'
-
-# ============================================================================
-# 密码校验 —— 本地开发放宽（管理员初始密码 admin/123456 太简单）
-# 正式上线前请收紧
-# ============================================================================
-
 AUTH_PASSWORD_VALIDATORS = [
+    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
     {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
 
