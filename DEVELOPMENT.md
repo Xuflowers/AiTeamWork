@@ -157,3 +157,35 @@ git log --oneline origin/main..origin/develop  # develop 合入的 PR 列表
 同时组长准备：
 - 哪些代码是 AI 生成的、哪些是本人改写的（逐模块列出）
 - 至少 1 个"把 AI 拉回来"的实例（含原始 AI 输出、问题判定、修正方案）
+
+## 八、后端依赖与虚拟环境（Poetry）
+
+`backend/` 的依赖与虚拟环境统一由 **Poetry** 管理，**不再使用** `requirements.txt`，也不要直接 `pip install`。
+
+- 虚拟环境固定在 `backend/.venv/`（`poetry.toml` 已配置 `virtualenvs.in-project`，该目录已 gitignore，不入库）。
+- 首次拉代码后：
+
+```bash
+cd backend
+poetry install            # 创建 .venv 并安装全部依赖
+poetry run python manage.py migrate
+poetry run python manage.py runserver
+```
+
+- 新增运行时依赖：`poetry add <包名>`；开发依赖：`poetry add --group dev <包名>`。
+- 依赖变更后必须一起提交 `pyproject.toml` 与 `poetry.lock`，保证组员环境一致。
+- Python 版本限定为 `>=3.10,<4.0`（见 `backend/pyproject.toml`），建议统一用 3.12。
+
+## 九、演示管理员账号
+
+课程演示统一使用以下 Django Admin 账号，**仅限演示环境，禁止用于生产或真实数据**：
+
+| 项目 | 值 |
+| --- | --- |
+| 管理后台地址 | `/admin/` |
+| 账号 | `admin` |
+| 密码 | `123456` |
+
+- 账号由 `users` 应用的数据迁移 `0001_seed_admin` 在 `poetry run python manage.py migrate` 时自动创建；已存在时不会覆盖，组员改过密码也不会被重置。
+- 如需额外管理员：`poetry run python manage.py createsuperuser`（命令为 `createsuperuser`，不要写成 `createsuper`）。
+- 密码由 Django 默认 PBKDF2 哈希存储，符合「密码不明文入库」红线；但 `123456` 属弱口令，**只允许出现在演示库**。
