@@ -1,7 +1,10 @@
 <template>
   <div class="poetry-platform">
+    <!-- 登录/注册页：居中卡片，无导航（优先判断，已登录访问也会重定向走公开卡片） -->
+    <router-view v-if="isAuthPage" />
+
     <!-- 已登录：完整骨架（顶栏 + 侧边栏 + 内容） -->
-    <el-container v-if="isLoggedIn" class="app-layout">
+    <el-container v-else-if="isLoggedIn" class="app-layout">
       <el-header class="app-header">
         <div class="logo" @click="$router.push('/poems')">古诗词平台</div>
         <div class="user-info">
@@ -36,9 +39,6 @@
     </el-container>
 
     <!-- 未登录 · 登录/注册页：居中卡片，无导航 -->
-    <router-view v-else-if="isAuthPage" />
-
-    <!-- 未登录 · 公开内容页：简化顶栏 + 内容 -->
     <el-container v-else class="app-layout">
       <el-header class="app-header">
         <div class="logo" @click="$router.push('/poems')">古诗词平台</div>
@@ -65,12 +65,13 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { storeToRefs } from 'pinia'
 import { useUserStore } from '@/stores/user'
 
 const userStore = useUserStore()
 const router = useRouter()
 const route = useRoute()
-const { user, isLoggedIn } = userStore
+const { user, isLoggedIn } = storeToRefs(userStore)
 
 const isAuthPage = computed(() => ['/auth/login', '/auth/register'].includes(route.path))
 
