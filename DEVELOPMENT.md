@@ -133,7 +133,7 @@
 ## 五、安全红线（AI 必须遵守）
 
 1. `.env` **绝对禁止入库** —— Django settings.py 所有密钥从环境变量读取。
-2. 密码只存 BCrypt 哈希 —— **严禁明文、严禁 MD5**。
+2. 密码只存 **BCryptSHA256 加盐哈希**（`BCryptSHA256PasswordHasher`，settings.py 首位 hasher）—— **严禁明文、严禁 MD5、严禁 PBKDF2 作为首位 hasher**。依赖 `poetry add bcrypt`。
 3. SQL 一律用 Django ORM —— **严禁字符串拼接 SQL**。
 4. 后端每个接口都做角色校验 —— **不能只靠前端隐藏菜单**。
 5. 演示数据必须脱敏 —— 诗词种子数据用真实诗词但不含真实用户姓名/学号。
@@ -187,5 +187,6 @@ poetry run python manage.py runserver
 | 密码 | `123456` |
 
 - 账号由 `users` 应用的数据迁移 `0001_seed_admin` 在 `poetry run python manage.py migrate` 时自动创建；已存在时不会覆盖，组员改过密码也不会被重置。
+- `0001_seed_admin` 用 `make_password`，如果 migration 运行时 settings.py 首位 hasher 已是 BCryptSHA256 → 直接 BCrypt；如果首次 migrate 时 settings 还没 BCrypt（shangfendaji 改 UserProfile 前）→ 种子账号是 PBKDF2，**登录成功后再改一次密码就自动升级成 BCrypt**（Django 内置重哈希逻辑）。
 - 如需额外管理员：`poetry run python manage.py createsuperuser`（命令为 `createsuperuser`，不要写成 `createsuper`）。
-- 密码由 Django 默认 PBKDF2 哈希存储，符合「密码不明文入库」红线；但 `123456` 属弱口令，**只允许出现在演示库**。
+- 密码统一用 `BCryptSHA256PasswordHasher` 加盐哈希存储（settings.py 已配置首位），符合「密码不明文入库」红线；但 `123456` 属弱口令，**只允许出现在演示库**。

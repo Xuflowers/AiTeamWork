@@ -103,7 +103,7 @@ AI 辅助编程期末大作业 · 小组项目
 ## 安全约定
 
 - `.env` / 密钥 / token / 真实姓名学号 → **严禁入库**，提交前自查暂存区
-- 密码只用 BCrypt 加盐哈希，禁止明文 / MD5
+- 密码只用 `BCryptSHA256PasswordHasher` 加盐哈希，禁止明文 / MD5；settings.py 首位 hasher，`poetry add bcrypt` 已加入
 - SQL 一律 Django ORM，禁止字符串拼接
 - 后端逐接口做角色校验，不能只靠前端隐藏菜单
 - 演示数据必须脱敏

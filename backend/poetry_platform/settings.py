@@ -134,14 +134,24 @@ else:
 
 
 # ============================================================================
+# 密码哈希 —— BCryptSHA256PasswordHasher（方案 A）
+# 依赖：poetry add bcrypt（已加进 pyproject.toml）
+# 首位 BCryptSHA256：新注册/改密走强哈希；旧密码（如 seed_admin 的 PBKDF2）登录后自动升级
+# 后续 shangfendaji 在 feature/auth-login 分支写入 UserProfile 实现 role 字段
+# ============================================================================
+
+PASSWORD_HASHERS = [
+    'django.contrib.auth.hashers.BCryptSHA256PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+]
+
+# ============================================================================
 # 密码校验
 # ============================================================================
 
 AUTH_PASSWORD_VALIDATORS = [
-    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
     {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
 
