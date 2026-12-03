@@ -175,3 +175,17 @@ poetry run python manage.py runserver
 - 新增运行时依赖：`poetry add <包名>`；开发依赖：`poetry add --group dev <包名>`。
 - 依赖变更后必须一起提交 `pyproject.toml` 与 `poetry.lock`，保证组员环境一致。
 - Python 版本限定为 `>=3.10,<4.0`（见 `backend/pyproject.toml`），建议统一用 3.12。
+
+## 九、演示管理员账号
+
+课程演示统一使用以下 Django Admin 账号，**仅限演示环境，禁止用于生产或真实数据**：
+
+| 项目 | 值 |
+| --- | --- |
+| 管理后台地址 | `/admin/` |
+| 账号 | `admin` |
+| 密码 | `123456` |
+
+- 账号由 `users` 应用的数据迁移 `0001_seed_admin` 在 `poetry run python manage.py migrate` 时自动创建；已存在时不会覆盖，组员改过密码也不会被重置。
+- 如需额外管理员：`poetry run python manage.py createsuperuser`（命令为 `createsuperuser`，不要写成 `createsuper`）。
+- 密码由 Django 默认 PBKDF2 哈希存储，符合「密码不明文入库」红线；但 `123456` 属弱口令，**只允许出现在演示库**。
