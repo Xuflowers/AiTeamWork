@@ -3,3 +3,81 @@ html, body, #app { margin: 0; padding: 0; height: 100%; }
 body { font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
 .fade-enter-active, .fade-leave-active { transition: opacity 0.15s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
+
+/* ── Element Plus 主题色替换 ──────────────────────────────────
+ * 默认主色 #409EFF 配白字只有 2.78:1；表头 #909399 配白底 3.08:1；
+ * 输入框占位 #A8ABB2 配白底 2.30:1 —— 都低于 WCAG AA 要求的 4.5:1，
+ * 在投影仪和笔记本屏幕上普遍发灰、看不清。这里统一压深，
+ * 只覆盖 CSS 变量，不动组件结构，所有模块的页面一并受益。
+ */
+:root {
+  /* 主色：白字 5.60:1，浅蓝底上的深蓝字 4.87:1 */
+  --el-color-primary: #1568bd;
+  --el-color-primary-light-3: #5b95d1;
+  --el-color-primary-light-5: #8ab4de;
+  --el-color-primary-light-7: #b9d2eb;
+  --el-color-primary-light-8: #d0e1f2;
+  --el-color-primary-light-9: #e8f0f8;
+  --el-color-primary-dark-2: #115397;
+  /* 次级文字（表头、说明文字）：原 #909399 3.08:1 → 5.36:1 */
+  --el-text-color-secondary: #666b73;
+  /* 输入框占位文字：原 #A8ABB2 2.30:1 → 5.06:1 */
+  --el-text-color-placeholder: #6a6f77;
+  /* 禁用态：原 #C0C4CC 约 1.9:1 → 3.5:1（禁用态不强制 4.5:1） */
+  --el-text-color-disabled: #9a9fa6;
+  /* 表头读 --el-table-header-text-color，默认取的正是次级文字色 */
+  --el-table-header-text-color: #666b73;
+  /* ── 语义色（danger / success / warning / info）──
+   * Element Plus 默认红 #F56C6C 配白字只有 2.90:1，删除按钮几乎看不清；
+   * 绿 / 橙也都在 3:1 上下。统一压深到 4.5:1 以上。
+   */
+  --el-color-danger: #c62828;
+  --el-color-danger-light-3: #c83131;
+  --el-color-danger-light-5: #dc7979;
+  --el-color-danger-light-7: #eab6b6;
+  --el-color-danger-light-8: #f0d0d0;
+  --el-color-danger-light-9: #f9eaea;
+  --el-color-danger-dark-2: #9e2020;
+  --el-color-success: #2e7d32;
+  --el-color-success-light-3: #36823a;
+  --el-color-success-light-5: #7cad7f;
+  --el-color-success-light-7: #b8d3b9;
+  --el-color-success-light-8: #cfe3d0;
+  --el-color-success-light-9: #eaf2eb;
+  --el-color-success-dark-2: #256428;
+  --el-color-warning: #a15c00;
+  --el-color-warning-light-3: #a5630a;
+  --el-color-warning-light-5: #c3967a;
+  --el-color-warning-light-7: #dbc3b3;
+  --el-color-warning-light-8: #e9dcd2;
+  --el-color-warning-light-9: #f6efe6;
+  --el-color-warning-dark-2: #814a00;
+  --el-color-info: #5a6069;
+  --el-color-info-light-3: #61666f;
+  --el-color-info-light-5: #9397a0;
+  --el-color-info-light-7: #c2c5c9;
+  --el-color-info-light-8: #d9dade;
+  --el-color-info-light-9: #efeff0;
+  --el-color-info-dark-2: #484d54;
+}
+
+/* info 标签（#909399 配 #f4f4f5 底，2.80:1）文字压深到 4.88:1 */
+.el-tag.el-tag--info {
+  --el-tag-text-color: #666b73;
+}
+
+/* 可关闭标签的关闭按钮默认 14×14，小于 24×24 的最小点击区，
+   触控板与手指都容易点空，放到 24×24 并居中图标。 */
+.el-tag .el-tag__close {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 表单里多选标签的容器原本会和放大后的按钮挤在一起，补一点间距 */
+.el-select__tags .el-tag.is-closable {
+  padding-right: 2px;
+}

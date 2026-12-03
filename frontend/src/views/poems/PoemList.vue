@@ -401,13 +401,9 @@ onMounted(() => {
 .poem-library { padding: 4px 8px; }
 .page-head { display: flex; align-items: center; justify-content: space-between; }
 .filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; background: #f5f7fa; border-radius: 6px; }
-/* 表格里的标签默认是 #909399 配 #f4f4f5 底（约 2.6:1），
-   在 1440 宽度下几乎看不清；把文字色压深，达到 4.5:1 的无障碍对比度要求 */
-.poem-library :deep(.el-tag) { --el-tag-text-color: #4a4f57; }
-.poem-library :deep(.el-tag--primary) { --el-tag-text-color: #1568bd; }
-.detail-meta { color: #909399; margin-bottom: 8px; }
+.detail-meta { color: var(--el-text-color-secondary); margin-bottom: 8px; }
 .detail-content { white-space: pre-wrap; font-family: inherit; font-size: 16px; line-height: 1.9; background: #fafafa; padding: 12px; border-radius: 6px; }
 .detail-text { line-height: 1.8; color: #606266; }
-.import-hint { color: #909399; font-size: 13px; }
-.upload-slot { color: #909399; line-height: 60px; }
+.import-hint { color: var(--el-text-color-secondary); font-size: 13px; }
+.upload-slot { color: var(--el-text-color-secondary); line-height: 60px; }
 </style>
