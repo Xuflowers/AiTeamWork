@@ -61,3 +61,7 @@ class LoginSerializer(serializers.Serializer):
 
         attrs["user"] = user
         return attrs
+
+
+class UserStatusSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=["ACTIVE", "DISABLED"])
