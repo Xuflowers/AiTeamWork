@@ -36,9 +36,17 @@
 </template>
 
 <script setup>
+import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+
 const userStore = useUserStore()
-const { user, isLoggedIn, logout } = userStore
+const router = useRouter()
+const { user, isLoggedIn } = userStore
+
+async function logout() {
+  await userStore.logout()
+  router.push('/auth/login')
+}
 </script>
 
 <!-- 全局骨架样式由 theme/elegant.scss 覆盖，这里只保留最小必要 -->
