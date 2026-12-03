@@ -1,0 +1,271 @@
+// ============================================================================
+// 古诗词平台 · 素雅古风主题覆盖
+// 版本：v1.0（2026-12-03）
+// 来源：docs/渲染风格规约.md §2.2 + §5
+// 注意：所有 Element Plus CSS 变量在此集中覆盖，禁止在业务 SFC 硬编码
+// ============================================================================
+@use './tokens' as *;
+
+:root {
+  // ---- 主色系（Element Plus 自动生成 light-1~9 / dark-1~2）----
+  --el-color-primary: #8b4513;
+  --el-color-primary-light-3: #a0522d;
+  --el-color-primary-light-5: #c49a6c;
+  --el-color-primary-light-7: #dfc7a8;
+  --el-color-primary-light-9: #f3ebe0;
+  --el-color-primary-dark-2: #6e3510;
+
+  // ---- 功能色 ----
+  --el-color-success: #2d8b4f;
+  --el-color-warning: #b8860b;
+  --el-color-danger:  #8b1a1a;
+  --el-color-error:   #8b1a1a;
+  --el-color-info:    #6b5a44;
+
+  // ---- 文本 ----
+  --el-text-color-primary:   #4a3a24;
+  --el-text-color-regular:    #6b5a44;
+  --el-text-color-secondary:  #8b7b64;
+  --el-text-color-placeholder:#b8a995;
+
+  // ---- 边框 ----
+  --el-border-color:           #e8dfd2;
+  --el-border-color-light:     #f0e8db;
+  --el-border-color-lighter:   #f5eedf;
+  --el-border-color-extra-light:#faf5ec;
+  --el-border-radius-base:     6px;
+  --el-border-radius-small:    4px;
+  --el-border-color-dashed:    #d4c4ac;
+
+  // ---- 填充 ----
+  --el-fill-color:           #faf5ec;
+  --el-fill-color-light:     #fffaf3;
+  --el-fill-color-lighter:   #fff;
+  --el-fill-color-extra-light:#fffaf3;
+
+  // ---- 背景 ----
+  --el-bg-color:          #fff;
+  --el-bg-color-page:     #fffaf3;
+  --el-bg-color-overlay:  #fff;
+
+  // ---- 字体 ----
+  --el-font-family: "PingFang SC", "Microsoft YaHei", "STSong", "SimSun", serif;
+  --el-font-size-base: 14px;
+
+  // ---- 过渡 ----
+  --el-transition-duration: 0.2s;
+  --el-transition-duration-fast: 0.15s;
+}
+
+// ============================================================================
+// 组件级覆盖（按规约 §5）
+// ============================================================================
+
+// ---- Header 导航栏（§5.2）----
+.poetry-platform .el-header {
+  background: #faf5ec;
+  border-bottom: 1px dashed #d4c4ac;
+  box-shadow: none;
+  height: 56px;
+  line-height: 56px;
+}
+.poetry-platform .logo {
+  font-family: $font-song;
+  font-size: 20px;
+  font-weight: 700;
+  color: #8b4513;
+  letter-spacing: 2px;
+}
+.poetry-platform .user-info {
+  float: right;
+  line-height: 56px;
+  color: #6b5a44;
+  font-size: 13px;
+}
+
+// ---- 侧边栏菜单（§5.3）----
+.poetry-platform .el-aside { background: #faf5ec; }
+.poetry-platform .el-menu {
+  background: transparent !important;
+  border-right: none !important;
+}
+.poetry-platform .el-menu-item {
+  color: #6b5a44;
+  font-family: $font-ui;
+  font-size: 14px;
+  border-right: 3px solid transparent;
+  height: 44px;
+  line-height: 44px;
+  &:hover { background: #f3ebe0 !important; color: #8b4513; }
+  &.is-active {
+    background: #fff !important;
+    color: #8b4513 !important;
+    border-right-color: #8b4513;
+    font-family: $font-kai;
+    font-weight: 500;
+  }
+}
+
+// ---- 按钮（§5.4）----
+.el-button {
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  transition: all 0.2s ease;
+  &--primary {
+    background-color: #8b4513;
+    border-color: #8b4513;
+    &:hover {
+      background-color: #a0522d;
+      border-color: #a0522d;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(139,69,19,0.2);
+    }
+  }
+  &:not(.el-button--primary):not(.el-button--text) {
+    background: #fff;
+    border-color: #8b4513;
+    color: #8b4513;
+    &:hover { background: #f3ebe0; color: #6e3510; }
+  }
+  &--text { color: #8b4513; }
+}
+
+// ---- 卡片（§5.5）----
+.el-card {
+  background: #fff;
+  border: 1px solid #e8dfd2;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(139,69,19,0.06);
+  transition: box-shadow 0.2s ease;
+  &:hover { box-shadow: 0 8px 24px rgba(139,69,19,0.10); }
+  .el-card__header {
+    border-bottom: 1px dashed #d4c4ac;
+    padding: 14px 18px;
+    font-family: $font-song;
+    font-size: 15px;
+    font-weight: 700;
+    color: #8b4513;
+  }
+  .el-card__body { padding: 16px; }
+}
+
+// ---- 标签（§5.8）----
+.el-tag {
+  border-radius: 4px;
+  font-size: 11px;
+  padding: 0 8px;
+  height: 22px;
+  line-height: 20px;
+  background-color: #f3ebe0;
+  border-color: #c49a6c;
+  color: #6e3510;
+}
+
+// ---- 表单（§5.9）----
+.el-form {
+  .el-form-item__label {
+    font-family: $font-ui;
+    font-size: 13px;
+    color: #6b5a44;
+  }
+  .el-input__wrapper {
+    background-color: #fff;
+    border-radius: 6px;
+    box-shadow: 0 0 0 1px #e8dfd2 inset;
+    transition: box-shadow 0.2s;
+    &.is-focus {
+      box-shadow: 0 0 0 1px #8b4513 inset,
+                  0 0 0 3px #f3ebe0;
+    }
+  }
+}
+
+// ---- 表格（§5.10）----
+.el-table {
+  background-color: transparent;
+  --el-table-border-color: #f0e8db;
+  --el-table-header-bg-color: #faf5ec;
+  --el-table-row-hover-bg-color: #f3ebe0;
+  --el-table-tr-bg-color: transparent;
+  --el-table-header-text-color: #8b4513;
+  --el-table-text-color: #6b5a44;
+  font-size: 13px;
+  th.el-table__cell { font-family: $font-song; font-weight: 600; }
+  td.el-table__cell { border-bottom-color: #f0e8db; }
+}
+
+// ---- 弹窗（§5.11）----
+.el-dialog {
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(139,69,19,0.10);
+  .el-dialog__header {
+    border-bottom: 1px dashed #d4c4ac;
+    padding-bottom: 14px;
+    .el-dialog__title {
+      font-family: $font-song;
+      font-weight: 700;
+      color: #6e3510;
+    }
+  }
+  .el-dialog__footer {
+    border-top: 1px dashed #d4c4ac;
+    padding-top: 14px;
+  }
+}
+
+// ---- Alert（§5.12）----
+.el-alert { border-radius: 6px; border-color: #e8dfd2; }
+.el-alert--info    { background-color: #f8f5ef; }
+.el-alert--success { background-color: #e8f5ec; border-color: #a8d5b8; color: #2d6b4f; }
+.el-alert--warning { background-color: #fdf5e6; border-color: #e8d5a8; color: #8b6914; }
+.el-alert--error   { background-color: #fce8e8; border-color: #d8a8a8; color: #8b1a1a; }
+
+// ---- Timeline（§5.7）----
+.el-timeline {
+  padding-left: 8px;
+  .el-timeline-item {
+    .el-timeline-item__tail { border-left-color: #d4c4ac; }
+    .el-timeline-item__node {
+      background-color: #8b4513;
+      box-shadow: 0 0 0 4px #f3ebe0;
+      left: -4px;
+    }
+    .el-timeline-item__timestamp {
+      font-family: $font-song;
+      font-size: 13px;
+      color: #8b4513;
+      font-weight: 700;
+    }
+  }
+}
+
+// ---- 进度条（M4 复习用）----
+.el-progress-bar__outer {
+  background-color: #f0e8db;
+  border-radius: 10px;
+}
+
+// ---- 空状态 ----
+.el-empty {
+  padding: 32px 0;
+  .el-empty__description { color: #8b7b64; font-size: 13px; }
+}
+
+// ============================================================================
+// 可访问性（§8）
+// ============================================================================
+*:focus-visible {
+  outline: 2px solid #8b4513;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,56 @@
+// ============================================================================
+// 古诗词平台 · SCSS 令牌（Design Tokens）
+// 版本：v1.0（2026-12-03）
+// 来源：docs/渲染风格规约.md §2-§4
+// 用法：业务 SFC 里 @use '@/styles/theme/tokens' as *;
+// ============================================================================
+
+// ---- 字体栈 ----
+$font-song: "STSong", "SimSun", "Source Han Serif CN", "Noto Serif CJK SC", serif;
+$font-kai:  "STKaiti", "KaiTi", "STFangsong", "FangSong", "楷体_GB2312", serif;
+$font-ui:   "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Source Han Sans CN", sans-serif;
+$font-mono: "JetBrains Mono", "Fira Code", "Consolas", "Menlo", monospace;
+
+// ---- 间距（4px 网格）----
+$spacing-xs: 4px;
+$spacing-sm: 8px;
+$spacing-md: 12px;
+$spacing-base: 16px;
+$spacing-lg: 20px;
+$spacing-xl: 24px;
+$spacing-2xl: 32px;
+
+// ---- 颜色（仅业务层引用；Element Plus 覆盖在 elegant.scss）----
+$primary:       #8b4513;  // 赭石棕
+$primary-light: #a0522d;
+$primary-deep:  #6e3510;
+$primary-bg:    #f3ebe0;  // 选中浅赭底
+
+$success: #2d8b4f;  // 松绿
+$warning: #b8860b;  // 琥珀
+$danger:  #8b1a1a;  // 朱砂红
+
+$page-bg:   #fffaf3;  // 宣纸米黄
+$card-bg:   #fff;
+$sidebar-bg: #faf5ec;
+$hover-bg:  #f3ebe0;
+
+$text-primary:   #4a3a24;
+$text-regular:    #6b5a44;
+$text-secondary:  #8b7b64;
+$text-placeholder:#b8a995;
+
+$border-basic: #e8dfd2;
+$border-light: #f0e8db;
+$border-dark:  #d4c4ac;
+
+// ---- 布局 ----
+$header-height: 56px;
+$aside-width:   180px;
+$content-max:   1200px;
+$radius-base:   6px;
+$radius-card:   8px;
+
+// ---- 动效 ----
+$ease:    0.2s ease;
+$ease-in: 0.25s ease-in-out;

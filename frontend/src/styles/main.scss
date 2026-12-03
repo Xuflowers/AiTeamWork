@@ -1,5 +1,19 @@
-/* 全局样式 */
+// ============================================================================
+// 古诗词平台 · 前端样式入口
+// 版本：v1.0（2026-12-03）
+// 来源：docs/渲染风格规约.md §9.2
+// 注意：dart-sass 要求 @use 必须在 @import 之前
+// ============================================================================
+
+// 1. Element Plus 官方样式（用 @use 引入 plain CSS）
+@use 'element-plus/dist/index.css';
+
+// 2. 主题覆盖（内部各 @use tokens）
+@use './theme/elegant';
+
+// 3. 全局样式（内部 @use tokens）
+@use './global';
+
+// ---- Reset ----
+*, *::before, *::after { box-sizing: border-box; }
 html, body, #app { margin: 0; padding: 0; height: 100%; }
-body { font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
-.fade-enter-active, .fade-leave-active { transition: opacity 0.15s; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
