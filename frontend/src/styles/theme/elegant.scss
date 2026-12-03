@@ -8,25 +8,73 @@
 
 :root {
   // ---- 主色系（Element Plus 自动生成 light-1~9 / dark-1~2）----
+  // 注意：只覆盖 --el-color-* 主值是不够的，EP 的 light-3/5/7/9 是从默认主题色
+  //       (#409EFF) 生成并写死在变量里的，不跟着覆盖走。漏掉会出现
+  //       「danger 按钮 hover 变粉」「tag 背景是蓝色系浅底」这类串色。
+  //       所以五套色阶必须整组自己写。
   --el-color-primary: #8b4513;
+  --el-color-primary-light-1: #97582b;
+  --el-color-primary-light-2: #a26a42;
   --el-color-primary-light-3: #a0522d;
+  --el-color-primary-light-4: #b98f71;
   --el-color-primary-light-5: #c49a6c;
+  --el-color-primary-light-6: #d1b5a1;
   --el-color-primary-light-7: #dfc7a8;
+  --el-color-primary-light-8: #e8dad0;
   --el-color-primary-light-9: #f3ebe0;
   --el-color-primary-dark-2: #6e3510;
 
   // ---- 功能色 ----
-  --el-color-success: #2d8b4f;
-  --el-color-warning: #b8860b;
+  // light-3 是按钮 hover 与 plain 态的背景色，白字压在上面必须 ≥4.5:1，
+  // 因此不能按 EP 默认的「混 30% 白」算（那样只有 3.2~3.6），这里手工压深。
+  --el-color-success: #226b3b;
+  --el-color-success-light-3: #2a7c46;
+  --el-color-success-light-5: #91b59d;
+  --el-color-success-light-7: #bdd3c4;
+  --el-color-success-light-8: #d3e1d8;
+  --el-color-success-light-9: #e9f0eb;
+  --el-color-success-dark-2: #1b562f;
+
+  --el-color-warning: #7f5c08;
+  --el-color-warning-light-3: #8a6408;
+  --el-color-warning-light-5: #bfae84;
+  --el-color-warning-light-7: #d9ceb5;
+  --el-color-warning-light-8: #e5dece;
+  --el-color-warning-light-9: #f2efe6;
+  --el-color-warning-dark-2: #664a06;
+
   --el-color-danger:  #8b1a1a;
+  --el-color-danger-light-3: #9c2626;
+  --el-color-danger-light-5: #c58d8d;
+  --el-color-danger-light-7: #dcbaba;
+  --el-color-danger-light-8: #e8d1d1;
+  --el-color-danger-light-9: #f3e8e8;
+  --el-color-danger-dark-2: #6f1515;
+
   --el-color-error:   #8b1a1a;
+  --el-color-error-light-3: #9c2626;
+  --el-color-error-light-5: #c58d8d;
+  --el-color-error-light-7: #dcbaba;
+  --el-color-error-light-8: #e8d1d1;
+  --el-color-error-light-9: #f3e8e8;
+  --el-color-error-dark-2: #6f1515;
+
   --el-color-info:    #6b5a44;
+  --el-color-info-light-3: #7a6a52;
+  --el-color-info-light-5: #b5ada2;
+  --el-color-info-light-7: #d3cec7;
+  --el-color-info-light-8: #e1deda;
+  --el-color-info-light-9: #f0efec;
+  --el-color-info-dark-2: #564836;
 
   // ---- 文本 ----
+  // 原值 #8b7b64(3.47:1) / #b8a995(1.94:1) 在宣纸底上几乎看不见，
+  // 按 WCAG AA 压深到 ≥4.5:1：secondary 5.47、placeholder 4.87（均对 #fffaf3）。
   --el-text-color-primary:   #4a3a24;
   --el-text-color-regular:    #6b5a44;
-  --el-text-color-secondary:  #8b7b64;
-  --el-text-color-placeholder:#b8a995;
+  --el-text-color-secondary:  #776447;
+  --el-text-color-placeholder:#7d6c55;
+  --el-text-color-disabled:   #7d6c55;
 
   // ---- 边框 ----
   --el-border-color:           #e8dfd2;
@@ -68,6 +116,11 @@
   box-shadow: none;
   height: 56px;
   line-height: 56px;
+  // 顶栏左右分栏：.logo 是块级元素，原来靠 .user-info { float: right } 排版，
+  // 块级元素占满整行会把右栏挤到下一行，改成 flex 后两者稳定在同一行。
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 .poetry-platform .logo {
   font-family: $font-song;
@@ -77,7 +130,8 @@
   letter-spacing: 2px;
 }
 .poetry-platform .user-info {
-  float: right;
+  display: flex;
+  align-items: center;
   line-height: 56px;
   color: #6b5a44;
   font-size: 13px;
@@ -152,16 +206,51 @@
 }
 
 // ---- 标签（§5.8）----
+// 全部走主题变量，这样 type="info"/"success" 等变体自动继承各自色阶，
+// 不会出现「蓝底 tag 配棕字」或灰字看不见的问题。
 .el-tag {
   border-radius: 4px;
-  font-size: 11px;
+  // 规约 §5.8 写的是 11px，但 11px 中文标签在 1280 宽下实测偏小，
+  // 按可读性下限提到 12px（仍是 Caption 一级），高度同步 22→24px 保持比例。
+  font-size: 12px;
   padding: 0 8px;
-  height: 22px;
-  line-height: 20px;
-  background-color: #f3ebe0;
-  border-color: #c49a6c;
-  color: #6e3510;
+  height: 24px;
+  line-height: 22px;
+  background-color: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-5);
+  color: var(--el-color-primary-dark-2);
+
+  &.el-tag--info {
+    background-color: var(--el-color-info-light-9);
+    border-color: var(--el-color-info-light-5);
+    color: var(--el-color-info-dark-2);
+  }
+  &.el-tag--success {
+    background-color: var(--el-color-success-light-9);
+    border-color: var(--el-color-success-light-5);
+    color: var(--el-color-success-dark-2);
+  }
+  &.el-tag--warning {
+    background-color: var(--el-color-warning-light-9);
+    border-color: var(--el-color-warning-light-5);
+    color: var(--el-color-warning-dark-2);
+  }
+  &.el-tag--danger {
+    background-color: var(--el-color-danger-light-9);
+    border-color: var(--el-color-danger-light-5);
+    color: var(--el-color-danger-dark-2);
+  }
 }
+
+// 多选 tag 的关闭按钮默认 14×14，点击区不够（WCAG 2.5.5 要求 ≥24×24）
+.el-tag .el-tag__close {
+  width: 24px;
+  height: 24px;
+  margin-left: 2px;
+  border-radius: 50%;
+  &:hover { background-color: var(--el-color-primary-light-7); color: #fff; }
+}
+.el-select__tags .el-tag.is-closable { padding-right: 2px; }
 
 // ---- 表单（§5.9）----
 .el-form {
@@ -206,6 +295,8 @@
     padding-bottom: 14px;
     .el-dialog__title {
       font-family: $font-song;
+      // 与 h2 区域标题同为「H2 17px」，避免同页出现 18px 这一档
+      font-size: 17px;
       font-weight: 700;
       color: #6e3510;
     }
@@ -218,9 +309,9 @@
 
 // ---- Alert（§5.12）----
 .el-alert { border-radius: 6px; border-color: #e8dfd2; }
-.el-alert--info    { background-color: #f8f5ef; }
-.el-alert--success { background-color: #e8f5ec; border-color: #a8d5b8; color: #2d6b4f; }
-.el-alert--warning { background-color: #fdf5e6; border-color: #e8d5a8; color: #8b6914; }
+.el-alert--info    { background-color: #f8f5ef; border-color: #ddd2c0; color: #6b5a44; }
+.el-alert--success { background-color: #e8f5ec; border-color: #a8d5b8; color: #1f5e37; }
+.el-alert--warning { background-color: #fdf5e6; border-color: #e8d5a8; color: #7a5a08; }
 .el-alert--error   { background-color: #fce8e8; border-color: #d8a8a8; color: #8b1a1a; }
 
 // ---- Timeline（§5.7）----
@@ -251,7 +342,8 @@
 // ---- 空状态 ----
 .el-empty {
   padding: 32px 0;
-  .el-empty__description { color: #8b7b64; font-size: 13px; }
+  .el-empty__description p { color: var(--el-text-color-secondary); }
+  .el-empty__description { color: var(--el-text-color-secondary); font-size: 13px; }
 }
 
 // ============================================================================

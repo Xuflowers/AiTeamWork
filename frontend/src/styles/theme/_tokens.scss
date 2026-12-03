@@ -26,8 +26,10 @@ $primary-light: #a0522d;
 $primary-deep:  #6e3510;
 $primary-bg:    #f3ebe0;  // 选中浅赭底
 
-$success: #2d8b4f;  // 松绿
-$warning: #b8860b;  // 琥珀
+// 功能色：原 #2d8b4f(3.61:1) / #b8860b(2.75:1) 白字与纸底都不达标，
+// 保留色相压深到 WCAG AA（白字 6.49 / 6.11，纸底深字 6.25 / 5.88）。
+$success: #226b3b;  // 松绿（深）
+$warning: #7f5c08;  // 琥珀（深）
 $danger:  #8b1a1a;  // 朱砂红
 
 $page-bg:   #fffaf3;  // 宣纸米黄
@@ -37,8 +39,9 @@ $hover-bg:  #f3ebe0;
 
 $text-primary:   #4a3a24;
 $text-regular:    #6b5a44;
-$text-secondary:  #8b7b64;
-$text-placeholder:#b8a995;
+// 次级文字与占位符：原 #8b7b64(3.47:1) / #b8a995(1.94:1) 在宣纸底上几乎读不出
+$text-secondary:  #776447;
+$text-placeholder:#7d6c55;
 
 $border-basic: #e8dfd2;
 $border-light: #f0e8db;
