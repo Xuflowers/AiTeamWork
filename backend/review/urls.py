@@ -1,7 +1,10 @@
-"""review app — M4 复习模式
-
-当前是骨架占位，接口由 Xuflowers（我）在 feature/review 分支中实现。
-"""
+"""review URL —— M4 复习模式"""
 from django.urls import path
+from . import views
 
-urlpatterns = []
+urlpatterns = [
+    path('review/', views.review_list, name='review-list'),
+    path('review/init/', views.review_init, name='review-init'),
+    path('review/record/', views.review_record, name='review-record'),
+    path('review/stats/', views.review_stats, name='review-stats'),
+]

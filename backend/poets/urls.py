@@ -1,7 +1,13 @@
-"""poets app — M6 诗人生平时间线
-
-当前是骨架占位，接口由 Xuflowers（我）在 feature/poet-timeline 分支中实现。
-"""
+"""poets URL —— M6 诗人生平时间线"""
 from django.urls import path
+from .views import (
+    PoetListView,
+    PoetTimelineView,
+    PoetEventListView,
+)
 
-urlpatterns = []
+urlpatterns = [
+    path('poets/', PoetListView.as_view(), name='poet-list'),
+    path('poets/<int:pk>/', PoetTimelineView.as_view(), name='poet-timeline'),
+    path('poets/<int:poet_id>/events/', PoetEventListView.as_view(), name='poet-events'),
+]
