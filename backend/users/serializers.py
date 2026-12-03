@@ -1,7 +1,7 @@
 """M1/M5 序列化器。"""
-from django.contrib.auth import get_user_model, password_validation
+from django.contrib.auth import authenticate, get_user_model, password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
-from rest_framework import serializers
+from rest_framework import exceptions, serializers
 
 User = get_user_model()
 
@@ -44,3 +44,20 @@ class RegisterSerializer(serializers.Serializer):
             username=validated_data["username"],
             password=validated_data["password"],
         )
+
+
+class LoginSerializer(serializers.Serializer):
+    username = serializers.CharField()
+    password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        user = authenticate(username=attrs["username"], password=attrs["password"])
+        if user is None:
+            raise exceptions.AuthenticationFailed("用户名或密码错误")
+
+        profile = getattr(user, "profile", None)
+        if not user.is_active or (profile and profile.status == "DISABLED"):
+            raise exceptions.AuthenticationFailed("账号已禁用")
+
+        attrs["user"] = user
+        return attrs
