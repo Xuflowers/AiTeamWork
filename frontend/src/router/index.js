@@ -14,8 +14,8 @@ const routes = [
   { path: '/auth/login', component: () => import('@/views/auth/Login.vue'), meta: { public: true } },
   { path: '/auth/register', component: () => import('@/views/auth/Register.vue'), meta: { public: true } },
 
-  // M2 诗词库（所有人可用）
-  { path: '/poems', component: () => import('@/views/poems/PoemList.vue') },
+  // M2 诗词库（公开浏览）
+  { path: '/poems', component: () => import('@/views/poems/PoemList.vue'), meta: { public: true } },
 
   // M3 闯关（USER）
   { path: '/challenge', component: () => import('@/views/challenge/ChallengeList.vue'), meta: { role: 'USER' } },
@@ -23,8 +23,8 @@ const routes = [
   // M4 复习（USER）
   { path: '/review', component: () => import('@/views/review/ReviewPlan.vue'), meta: { role: 'USER' } },
 
-  // M6 诗人生平时间线
-  { path: '/poet-timeline', component: () => import('@/views/poet-timeline/PoetTimeline.vue') },
+  // M6 诗人生平时间线（公开）
+  { path: '/poet-timeline', component: () => import('@/views/poet-timeline/PoetTimeline.vue'), meta: { public: true } },
 
   // M5 管理员（ADMIN）
   { path: '/admin', component: () => import('@/views/admin/UserManage.vue'), meta: { role: 'ADMIN' } },
