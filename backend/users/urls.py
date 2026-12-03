@@ -1,7 +1,13 @@
-"""users app — M1 登录/注册 + M5 管理员
+"""users app 路由 — M1 登录/注册 + M5 管理员。
 
-当前是骨架占位，接口由 shangfendaji 在 feature/auth-login / feature/admin 分支中实现。
+挂载于项目根 urls.py 的 ``/api/v1/`` 前缀下。
 """
 from django.urls import path
 
-urlpatterns = []
+from .views import LoginView, LogoutView, RegisterView
+
+urlpatterns = [
+    path("auth/register", RegisterView.as_view(), name="auth-register"),
+    path("auth/login", LoginView.as_view(), name="auth-login"),
+    path("auth/logout", LogoutView.as_view(), name="auth-logout"),
+]
