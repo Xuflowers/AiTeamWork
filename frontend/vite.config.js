@@ -42,5 +42,13 @@ export default defineConfig(({ mode }) => {
       outDir: 'dist',
       sourcemap: false,
     },
+    css: {
+      preprocessorOptions: {
+        scss: {
+          // 让每个 SFC 的 <style lang="scss"> 自动可用 tokens（规约 §9.3）
+          additionalData: `@use "@/styles/theme/tokens" as *;`,
+        },
+      },
+    },
   }
 })

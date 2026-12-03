@@ -1,0 +1,27 @@
+// ============================================================================
+// 全局样式（规约 §9.1）
+// ============================================================================
+@use './theme/tokens' as *;
+
+// ---- 选中色 ----
+::selection { background: #f3ebe0; color: #6e3510; }
+
+// ---- 滚动条 ----
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #fffaf3; }
+::-webkit-scrollbar-thumb { background: #d4c4ac; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #c49a6c; }
+
+// ---- 页面骨架 ----
+.poetry-platform {
+  height: 100vh;
+  background-color: #fffaf3;
+}
+
+// ---- 过渡（规约 §7.1）----
+.fade-enter-active, .fade-leave-active { transition: opacity 0.15s ease; }
+.fade-enter-from,   .fade-leave-to     { opacity: 0; }
+
+// ---- 通用排版 ----
+h1, h2, h3 { font-family: $font-song; color: #4a3a24; }
+h2 { font-size: 17px; font-weight: 700; margin: 0 0 16px; letter-spacing: 0.5px; }

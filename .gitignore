@@ -40,6 +40,9 @@ venv/
 .mypy_cache/
 .coverage
 htmlcov/
+*_demo.py          # 本地造演示数据脚本，不入库
+seed_demo.py
+_start_*.bat       # 本地启动脚本（Django/Vite bat），不入库
 
 # ---- IDE / 系统 ----
 .idea/

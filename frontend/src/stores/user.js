@@ -1,25 +1,32 @@
 /**
  * 用户态（Pinia）
- * - 负责登录后全局 token + role + user_id 存储
- * - 持久化到 localStorage，刷新页面保持登录
- *
- * M1 负责人 shangfendaji 实现真实 login / register 方法（调用 /api/v1/auth/*）
+ * - 登录/注册/登出动作，持久化到 localStorage
+ * - 刷新页面保持登录；令牌失效自动清理
  */
 import { defineStore } from 'pinia'
+import { login as apiLogin, logout as apiLogout, register as apiRegister } from '@/api/auth'
 
 const TOKEN_KEY = 'poetry-platform-token'
 const USER_KEY = 'poetry-platform-user'
 
+const EMPTY_USER = { username: '', role: 'USER', id: null, status: 'ACTIVE' }
+
 export const useUserStore = defineStore('user', {
   state: () => {
-    const savedUser = JSON.parse(localStorage.getItem(USER_KEY) || 'null')
+    let savedUser = null
+    try {
+      savedUser = JSON.parse(localStorage.getItem(USER_KEY) || 'null')
+    } catch {
+      savedUser = null
+    }
     return {
       token: localStorage.getItem(TOKEN_KEY) || '',
-      user: savedUser || { username: '', role: 'USER', id: null },
+      user: savedUser || { ...EMPTY_USER },
     }
   },
   getters: {
     isLoggedIn: (state) => !!state.token,
+    isAdmin: (state) => state.user?.role === 'ADMIN',
   },
   actions: {
     setLogin(token, user) {
@@ -28,12 +35,24 @@ export const useUserStore = defineStore('user', {
       localStorage.setItem(TOKEN_KEY, token)
       localStorage.setItem(USER_KEY, JSON.stringify(user))
     },
-    logout() {
+    async login(credentials) {
+      const data = await apiLogin(credentials)
+      this.setLogin(data.token, data.user)
+      return data
+    },
+    async register(payload) {
+      return apiRegister(payload)
+    },
+    async logout() {
+      try {
+        if (this.token) await apiLogout()
+      } catch {
+        // 令牌已失效也照常清理本地状态
+      }
       this.token = ''
-      this.user = { username: '', role: 'USER', id: null }
+      this.user = { ...EMPTY_USER }
       localStorage.removeItem(TOKEN_KEY)
       localStorage.removeItem(USER_KEY)
-      // M1 接口实现后调 POST /api/v1/auth/logout
     },
   },
 })

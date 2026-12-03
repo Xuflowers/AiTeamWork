@@ -9,13 +9,23 @@ class PoemListSerializer(serializers.ModelSerializer):
     """列表用：不带正文，避免一次返回几十首全文把响应撑大"""
 
     poet_name = serializers.CharField(source='poet.name', read_only=True, default='')
+    # 卡片式列表（渲染风格规约 §5.6）要露出正文首行做预览，但整篇正文太大，
+    # 所以只给前 80 字；完整正文仍走详情接口 #22。
+    content_preview = serializers.SerializerMethodField()
 
     class Meta:
         model = Poem
         fields = [
             'id', 'title', 'poet', 'poet_name', 'dynasty',
-            'tags', 'created_at', 'updated_at',
+            'tags', 'content_preview', 'created_at', 'updated_at',
         ]
+
+    def get_content_preview(self, obj):
+        text = (obj.content or '').strip().replace('\r\n', '\n')
+        first_line = text.split('\n')[0].strip()
+        if len(first_line) > 80:
+            return first_line[:80] + '…'
+        return first_line
 
 
 class PoemDetailSerializer(serializers.ModelSerializer):

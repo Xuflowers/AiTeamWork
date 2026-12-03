@@ -10,8 +10,6 @@ import csv
 import io
 import json
 
-from django.conf import settings
-from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Q
 from rest_framework.decorators import api_view
@@ -58,17 +56,13 @@ def _first_error(errors):
 def _current_user(request):
     """取当前用户。
 
-    TODO(M1): users 应用的 JWTAuthentication 尚未实现
-    （backend/users/authentication.py 的 authenticate 目前直接 return None），
-    在 JWT 落地前沿用 review/views.py 的演示账号策略，一律视为演示管理员 id=1；
-    JWT 合入后本函数改为直接返回 request.user 即可，调用方无需改动。
+    M1 的 JWTAuthentication 已合入 develop，request.user 就是真实登录用户，
+    DEBUG 下回退演示账号（id=1）的策略必须去掉，否则匿名也能改诗词库。
     """
     user = getattr(request, 'user', None)
     if user is not None and getattr(user, 'is_authenticated', False):
         return user
-    if not settings.DEBUG:
-        return None
-    return User.objects.filter(pk=1).first()
+    return None
 
 
 def _require_admin(request):

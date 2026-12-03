@@ -15,7 +15,7 @@ pyjwt = ">=2.8"
 python-dotenv = ">=1.0"
 # settings.PASSWORD_HASHERS 首位是 BCryptSHA256PasswordHasher，
 # 缺了它 migrate 时 users/0001_seed_admin 的 make_password 会直接 ImportError。
-bcrypt = ">=4.1"
+bcrypt = "^5.1.0"
 
 [tool.poetry.group.dev.dependencies]
 # 暂无；后续可加 pytest-django、ruff 等

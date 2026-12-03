@@ -1,5 +1,11 @@
+<!--
+  M2 诗词库管理
+  负责人：yefan123123
+  规约：docs/渲染风格规约.md §6.3（左侧筛选 + 右侧卡片）+ §5.6 诗词卡片
+  接口：SPEC §4.2 #4 列表 / #5 新增 / #6 修改 / #7 删除 / #22 详情 / #23 批量导入（G12）
+-->
 <template>
-  <div class="poem-library">
+  <div class="page poem-library">
     <div class="page-head">
       <h2>📜 {{ isAdmin ? '诗词库管理' : '诗词库' }}</h2>
       <div class="head-actions">
@@ -8,78 +14,106 @@
       </div>
     </div>
 
-    <!-- 筛选条：接口 #4 支持 dynasty / poet / tag / keyword 四个筛选维度 -->
-    <div class="filter-bar">
-      <el-input
-        v-model="filters.keyword"
-        placeholder="搜索标题或正文"
-        clearable
-        style="width: 220px"
-        @keyup.enter="reload"
-        @clear="reload"
-      />
-      <el-select v-model="filters.dynasty" placeholder="朝代" clearable style="width: 130px" @change="reload">
-        <el-option v-for="d in DYNASTY_OPTIONS" :key="d" :label="d" :value="d" />
-      </el-select>
-      <el-select v-model="filters.poet" placeholder="诗人" clearable filterable style="width: 150px" @change="reload">
-        <el-option v-for="p in poets" :key="p.id" :label="p.name" :value="p.id" />
-      </el-select>
-      <el-input
-        v-model="filters.tag"
-        placeholder="标签，如 思乡"
-        clearable
-        style="width: 140px"
-        @keyup.enter="reload"
-        @clear="reload"
-      />
-      <el-button type="primary" @click="reload">查询</el-button>
-      <el-button @click="resetFilters">重置</el-button>
+    <div class="library-body">
+      <!-- 左栏：筛选（§6.3）-->
+      <aside class="filter-panel">
+        <el-card>
+          <template #header>筛选</template>
+
+          <div class="filter-field">
+            <label class="filter-label">关键词</label>
+            <el-input
+              v-model="filters.keyword"
+              placeholder="标题或正文"
+              clearable
+              @keyup.enter="reload"
+              @clear="reload"
+            />
+          </div>
+
+          <div class="filter-field">
+            <label class="filter-label">朝代</label>
+            <el-select v-model="filters.dynasty" placeholder="全部朝代" clearable @change="reload">
+              <el-option v-for="d in DYNASTY_OPTIONS" :key="d" :label="d" :value="d" />
+            </el-select>
+          </div>
+
+          <div class="filter-field">
+            <label class="filter-label">诗人</label>
+            <el-select v-model="filters.poet" placeholder="全部诗人" clearable filterable @change="reload">
+              <el-option v-for="p in poets" :key="p.id" :label="p.name" :value="p.id" />
+            </el-select>
+          </div>
+
+          <div class="filter-field">
+            <label class="filter-label">标签</label>
+            <el-select
+              v-model="filters.tag"
+              placeholder="如 思乡"
+              clearable
+              filterable
+              allow-create
+              default-first-option
+              @change="reload"
+            >
+              <el-option v-for="t in tagOptions" :key="t" :label="t" :value="t" />
+            </el-select>
+          </div>
+
+          <div class="filter-actions">
+            <el-button type="primary" @click="reload">查询</el-button>
+            <el-button @click="resetFilters">重置</el-button>
+          </div>
+        </el-card>
+
+        <p class="filter-summary">
+          共 <strong>{{ total }}</strong> 首
+          <span v-if="activeConditionCount"> · {{ activeConditionCount }} 个筛选条件</span>
+        </p>
+      </aside>
+
+      <!-- 右栏：卡片列表（§5.6）-->
+      <section class="poem-list-wrap" v-loading="loading">
+        <el-empty v-if="!loading && items.length === 0" description="没有符合条件的诗词" />
+
+        <article v-for="row in items" :key="row.id" class="poem-card" @click="openDetail(row)">
+          <header class="poem-head">
+            <div class="poem-head-main">
+              <h3 class="poem-title">{{ row.title }}</h3>
+              <p class="poem-meta">
+                {{ row.poet_name || '佚名' }}
+                <span v-if="row.dynasty" class="meta-sep">·</span>
+                <span v-if="row.dynasty">{{ row.dynasty }}</span>
+                <span class="meta-sep">·</span>
+                <span>{{ formatDateTime(row.updated_at) }}</span>
+              </p>
+            </div>
+            <div v-if="isAdmin" class="poem-actions" @click.stop>
+              <el-button size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button size="small" type="danger" @click="confirmDelete(row)">删除</el-button>
+            </div>
+          </header>
+
+          <p v-if="row.content_preview" class="poem-content">{{ row.content_preview }}</p>
+
+          <div v-if="row.tags && row.tags.length" class="poem-tags" @click.stop>
+            <el-tag v-for="t in row.tags" :key="t" size="small">{{ t }}</el-tag>
+          </div>
+        </article>
+
+        <el-pagination
+          v-if="total > 0"
+          v-model:current-page="filters.page"
+          v-model:page-size="filters.size"
+          :page-sizes="[10, 20, 50]"
+          :total="total"
+          layout="total, sizes, prev, pager, next"
+          class="list-pagination"
+          @current-change="loadList"
+          @size-change="reload"
+        />
+      </section>
     </div>
-
-    <!-- 列表 -->
-    <el-table :data="items" v-loading="loading" stripe style="width: 100%; margin-top: 16px">
-      <el-table-column label="标题" prop="title" min-width="180">
-        <template #default="{ row }">
-          <el-link type="primary" @click="openDetail(row)">{{ row.title }}</el-link>
-        </template>
-      </el-table-column>
-      <el-table-column label="诗人" prop="poet_name" width="120">
-        <template #default="{ row }">{{ row.poet_name || '佚名' }}</template>
-      </el-table-column>
-      <el-table-column label="朝代" prop="dynasty" width="110">
-        <template #default="{ row }">
-          <el-tag v-if="row.dynasty" size="small">{{ row.dynasty }}</el-tag>
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="标签" min-width="180">
-        <template #default="{ row }">
-          <el-tag v-for="t in row.tags" :key="t" size="small" type="info" style="margin-right: 4px">{{ t }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="更新时间" width="170">
-        <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
-      </el-table-column>
-      <el-table-column v-if="isAdmin" label="操作" width="150" fixed="right">
-        <template #default="{ row }">
-          <el-button size="small" @click="openEdit(row)">编辑</el-button>
-          <el-button size="small" type="danger" @click="confirmDelete(row)">删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-
-    <el-empty v-if="!loading && items.length === 0" description="没有符合条件的诗词" />
-
-    <el-pagination
-      v-model:current-page="filters.page"
-      v-model:page-size="filters.size"
-      :page-sizes="[10, 20, 50]"
-      :total="total"
-      layout="total, sizes, prev, pager, next"
-      style="margin-top: 16px; justify-content: flex-end"
-      @current-change="loadList"
-      @size-change="reload"
-    />
 
     <!-- 新增 / 编辑弹窗：接口 #5 / #6 -->
     <el-dialog v-model="formVisible" :title="form.id ? '编辑诗词' : '新增诗词'" width="640px">
@@ -126,7 +160,7 @@
       </template>
     </el-dialog>
 
-    <!-- 详情弹窗（普通用户也能看） -->
+    <!-- 详情弹窗：接口 #22（普通用户也能看） -->
     <el-dialog v-model="detailVisible" :title="detail.title" width="620px">
       <p class="detail-meta">
         {{ detail.poet_name || '佚名' }}
@@ -143,7 +177,7 @@
       </template>
     </el-dialog>
 
-    <!-- 批量导入弹窗：G12 -->
+    <!-- 批量导入弹窗：G12 / 接口 #23 -->
     <el-dialog v-model="importVisible" title="批量导入诗词" width="560px">
       <el-alert
         type="info"
@@ -196,6 +230,10 @@ const poets = ref([])
 const tagOptions = ref(['思乡', '送别', '咏月', '边塞', '田园', '豪放', '婉约', '五言绝句', '七言律诗', '宋词'])
 
 const filters = reactive({ keyword: '', dynasty: '', poet: '', tag: '', page: 1, size: 10 })
+
+const activeConditionCount = computed(
+  () => [filters.keyword, filters.dynasty, filters.poet, filters.tag].filter(Boolean).length
+)
 
 function formatDateTime(value) {
   if (!value) return '-'
@@ -265,7 +303,7 @@ function openCreate() {
 }
 
 async function openEdit(row) {
-  // 列表接口不带正文，编辑前取整条记录：直接用行数据里没有 content，故查一次列表详情
+  // 列表接口只带预览，编辑要整条记录，所以先查一次详情
   resetForm()
   Object.assign(form, {
     id: row.id,
@@ -330,24 +368,14 @@ async function openDetail(row) {
   detailVisible.value = true
 }
 
-// ---------- 删除（F4：二次确认 + 提示关联复习记录） ----------
+// ---------- 删除（需求 F4：二次确认 + 关联记录兜底）----------
 async function confirmDelete(row) {
-  let reviewCount = 0
   try {
-    // 先取一次详情拿到 review_items 数量？后端删除时才返回，这里只能先给出通用提示
-    reviewCount = 0
-  } catch (e) {
-    reviewCount = 0
-  }
-  const tip = reviewCount
-    ? `《${row.title}》还关联着 ${reviewCount} 条复习记录，删除后会一并移除，确定继续？`
-    : `确定删除《${row.title}》吗？删除后不可恢复，关联的闯关与复习记录会一并清理。`
-  try {
-    await ElMessageBox.confirm(tip, '删除确认', {
-      type: 'warning',
-      confirmButtonText: '确定删除',
-      cancelButtonText: '取消',
-    })
+    await ElMessageBox.confirm(
+      `确定删除《${row.title}》吗？删除后不可恢复，关联的闯关与复习记录会一并清理。`,
+      '删除确认',
+      { type: 'warning', confirmButtonText: '确定删除', cancelButtonText: '取消' }
+    )
   } catch (e) {
     return // 用户取消
   }
@@ -397,13 +425,198 @@ onMounted(() => {
 })
 </script>
 
-<style scoped>
-.poem-library { padding: 4px 8px; }
-.page-head { display: flex; align-items: center; justify-content: space-between; }
-.filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; background: #f5f7fa; border-radius: 6px; }
-.detail-meta { color: var(--el-text-color-secondary); margin-bottom: 8px; }
-.detail-content { white-space: pre-wrap; font-family: inherit; font-size: 16px; line-height: 1.9; background: #fafafa; padding: 12px; border-radius: 6px; }
-.detail-text { line-height: 1.8; color: #606266; }
-.import-hint { color: var(--el-text-color-secondary); font-size: 13px; }
-.upload-slot { color: var(--el-text-color-secondary); line-height: 60px; }
+<!-- 颜色/字体一律引用 tokens，不在 SFC 里硬编码（规约 §2.3 / §9.4）-->
+<style lang="scss" scoped>
+.page {
+  max-width: $content-max;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+// ---- 双栏骨架（§6.3）----
+.library-body {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-base;
+}
+
+.filter-panel {
+  width: 220px;
+  flex: none;
+  position: sticky;
+  top: 16px;
+}
+
+.filter-field {
+  margin-bottom: $spacing-base;
+
+  .filter-label {
+    display: block;
+    font-size: 12px;
+    color: $text-secondary;
+    margin-bottom: 6px;
+    letter-spacing: 0.5px;
+  }
+
+  :deep(.el-select) { width: 100%; }
+}
+
+.filter-actions {
+  display: flex;
+  gap: $spacing-sm;
+  padding-top: $spacing-md;
+  border-top: 1px dashed $border-basic;
+
+  :deep(.el-button) { flex: 1; margin-left: 0; }
+}
+
+.filter-summary {
+  font-size: 12px;
+  color: $text-secondary;
+  text-align: center;
+  margin: $spacing-md 0 0;
+
+  strong {
+    color: $primary;
+    font-weight: 700;
+  }
+}
+
+.poem-list-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+// ---- 诗词卡片（§5.6）----
+.poem-card {
+  position: relative;
+  background: $card-bg;
+  border: 1px solid $border-basic;
+  border-radius: $radius-card;
+  padding: 14px 18px;
+  margin-bottom: $spacing-md;
+  cursor: pointer;
+  transition: all 0.25s ease;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: $radius-card;
+    background-image: radial-gradient(circle at 1px 1px, rgba(139, 69, 19, 0.03) 1px, transparent 0);
+    background-size: 4px 4px;
+    pointer-events: none;
+  }
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(139, 69, 19, 0.1);
+    border-color: var(--el-color-primary-light-3);
+  }
+
+  .poem-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: $spacing-base;
+  }
+
+  .poem-head-main { min-width: 0; }
+
+  .poem-title {
+    font-family: $font-song;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--el-color-primary-dark-2);
+    margin: 0 0 4px;
+    letter-spacing: 0.5px;
+  }
+
+  .poem-meta {
+    font-size: 12px;
+    color: $text-secondary;
+    margin: 0 0 10px;
+
+    // 分隔点用次级文字色，不用边框色（#d4c4ac 在白底上只有 1.7:1，看不见）；
+    // 也不能加 opacity，半透明叠白后同样掉到 3:1 以下。
+    .meta-sep {
+      margin: 0 4px;
+      color: $text-secondary;
+    }
+  }
+
+  .poem-content {
+    font-family: $font-kai;
+    font-size: 15px;
+    color: $text-primary;
+    line-height: 1.9;
+    letter-spacing: 1px;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .poem-tags {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .poem-actions {
+    flex: none;
+    display: flex;
+    gap: 6px;
+
+    :deep(.el-button) { margin-left: 0; }
+  }
+}
+
+.list-pagination {
+  justify-content: flex-end;
+  margin-top: $spacing-lg;
+}
+
+// ---- 详情弹窗 ----
+.detail-meta {
+  color: $text-secondary;
+  margin-bottom: $spacing-sm;
+}
+
+.detail-content {
+  white-space: pre-wrap;
+  font-family: $font-kai;
+  // 规约 §3.2「Poem 诗词正文」= 15px，全站诗词正文统一这一档，不再单开 16px
+  font-size: 15px;
+  line-height: 1.9;
+  letter-spacing: 1px;
+  background: $page-bg;
+  border-left: 3px solid $primary-light;
+  padding: 12px 16px;
+  border-radius: $radius-base;
+  margin: 0;
+}
+
+.detail-text {
+  line-height: 1.8;
+  color: $text-regular;
+}
+
+.import-hint {
+  color: $text-secondary;
+  font-size: 13px;
+}
+
+.upload-slot {
+  color: $text-secondary;
+  line-height: 60px;
+}
 </style>
