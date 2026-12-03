@@ -23,7 +23,7 @@ AI 辅助编程期末大作业 · 小组项目
 | --- | --- |
 | 前端 | Vue 3 + Vite + Element Plus + Vue Router + Pinia + axios |
 | 后端 | Django + Django REST Framework |
-| 数据库 | SQLite（演示期），`DATABASE_URL` 可切换 PostgreSQL |
+| 数据库 | MySQL 8.0+，`DATABASE_URL=mysql://user:pass@host:3306/poetry_platform` |
 | 鉴权 | PyJWT（密钥 `JWT_SECRET` 环境变量） |
 
 ## 功能模块

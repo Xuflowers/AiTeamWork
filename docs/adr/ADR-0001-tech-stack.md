@@ -18,7 +18,7 @@
 | --- | --- |
 | 前端 | **Vue 3** + Vite + Element Plus + Vue Router + Pinia + axios |
 | 后端 | **Django** + Django REST Framework |
-| 数据库 | **SQLite**（演示期，settings.py 留 `DATABASE_URL` 环境变量开关） |
+| 数据库 | **MySQL 8.0+**（生产与演示一致；settings.py 用 `DATABASE_URL` 环境变量连接） |
 | 鉴权 | **PyJWT**（而非 Django 内置 session，因为无状态、与 Vue 配合更清晰） |
 | M6 时间线 | **纯前端时间线组件**（自研或轻量库），不引入地图库 |
 
@@ -29,7 +29,7 @@
 | React / Next.js | 组内 Vue 经验更多；Vite + Element Plus 上手更快 |
 | Spring Boot | Java 组内覆盖不足；Django 开发速度更快，ORM 与 Admin 开箱即用 |
 | Express / Node.js | 后端语言单一化的好处不如 Django ORM + Admin 的实际效率 |
-| MySQL / PostgreSQL | 本地演示 SQLite 无需安装，一键可跑 |
+| SQLite | 演示期虽可免安装，但课程环境已有 MySQL，统一技术栈比部署便捷更重要 |
 | Leaflet / 高德 / 百度地图 | M6 最终决定纯时间线展示，地图非必须 |
 | Django 内置 session | session 需要服务端状态管理，与前后端分离架构冲突 |
 
@@ -38,4 +38,4 @@
 - 后端 app 按模块拆分：users、poems、challenge、review、poets（5 个 Django app）
 - 鉴权通过中间件解析 JWT，payload 写入 `request.user` 风格的上下文
 - 诗词种子数据（手工录入）用 Django shell 或管理后台录入，不写 SQL 脚本
-- SQLite 在生产/部署时一键切换：`DATABASE_URL=postgres://...`
+- Django 依赖 `mysqlclient` 或 `PyMySQL`；建库命令：`CREATE DATABASE poetry_platform CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`

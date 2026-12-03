@@ -9,7 +9,7 @@
 ### 🎯 Xuflowers（组长） —— M4 复习模式 + M6 诗人生平时间线
 
 ```
-你在一个 Vue 3 + Django + SQLite 的古诗词 Web 平台项目中，我是组长，负责 M4 复习模式 和 M6 诗人生平时间线 两个模块。
+你在一个 Vue 3 + Django + MySQL 的古诗词 Web 平台项目中，我是组长，负责 M4 复习模式 和 M6 诗人生平时间线 两个模块。
 动代码前按顺序读取：
 1. ./DEVELOPMENT.md（本文件）
 2. ./GLOSSARY.md
@@ -29,7 +29,7 @@
 ### 🎯 shangfendaji —— M1 登录/注册 + M5 管理员/用户
 
 ```
-你在一个 Vue 3 + Django + SQLite 的古诗词 Web 平台项目中，我负责 M1 登录/注册 和 M5 管理员/用户 两个模块。
+你在一个 Vue 3 + Django + MySQL 的古诗词 Web 平台项目中，我负责 M1 登录/注册 和 M5 管理员/用户 两个模块。
 动代码前按顺序读取：
 1. ./DEVELOPMENT.md（本文件）
 2. ./GLOSSARY.md
@@ -50,7 +50,7 @@
 ### 🎯 willow-yo —— M3 闯关模式
 
 ```
-你在一个 Vue 3 + Django + SQLite 的古诗词 Web 平台项目中，我负责 M3 闯关模式。
+你在一个 Vue 3 + Django + MySQL 的古诗词 Web 平台项目中，我负责 M3 闯关模式。
 动代码前按顺序读取：
 1. ./DEVELOPMENT.md（本文件）
 2. ./GLOSSARY.md
@@ -69,7 +69,7 @@
 ### 🎯 yefan123123 —— M2 诗词库管理
 
 ```
-你在一个 Vue 3 + Django + SQLite 的古诗词 Web 平台项目中，我负责 M2 诗词库管理。
+你在一个 Vue 3 + Django + MySQL 的古诗词 Web 平台项目中，我负责 M2 诗词库管理。
 动代码前按顺序读取：
 1. ./DEVELOPMENT.md（本文件）
 2. ./GLOSSARY.md
