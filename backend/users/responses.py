@@ -51,7 +51,9 @@ def api_exception_handler(exc, context):
     else:
         code = 50001
 
+    detail = getattr(exc, "detail", None)
+    message = _first_message(detail) if detail is not None else str(exc)
     return Response(
-        {"code": code, "message": _first_message(exc.detail), "data": None},
+        {"code": code, "message": message, "data": None},
         status=response.status_code,
     )
