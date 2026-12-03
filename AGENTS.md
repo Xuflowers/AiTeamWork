@@ -14,4 +14,4 @@ Issue 与规格存放在 GitHub Issues（`Xuflowers/AiTeamWork`），通过 `gh`
 
 ### ADR
 
-架构决策记录在 `docs/adr/`。当前决策：`ADR-0001-tech-stack.md`（Vue 3 + Django + SQLite + JWT）。
+架构决策记录在 `docs/adr/`。当前决策：`ADR-0001-tech-stack.md`（Vue 3 + Django + MySQL 8.0+ + JWT）。
