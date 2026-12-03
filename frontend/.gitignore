@@ -1,0 +1,24 @@
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+dist-ssr/
+
+# 本地配置（禁止入库！）
+.env
+.env.local
+.env.*.local
+
+# 日志
+*.log
+
+# 自动生成（首次 npm run dev/build 后出现）
+src/auto-imports.d.ts
+src/components.d.ts
+
+# IDE
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

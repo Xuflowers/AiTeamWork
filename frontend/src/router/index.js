@@ -1,0 +1,49 @@
+/**
+ * 路由配置
+ * - /auth/login 登录页（公开）
+ * - /auth/register 注册页（公开）
+ * - 其他路由：路由守卫检查登录态
+ */
+import { createRouter, createWebHistory } from 'vue-router'
+import { useUserStore } from '@/stores/user'
+
+const routes = [
+  { path: '/', redirect: '/poems' },
+
+  // 公开
+  { path: '/auth/login', component: () => import('@/views/auth/Login.vue'), meta: { public: true } },
+  { path: '/auth/register', component: () => import('@/views/auth/Register.vue'), meta: { public: true } },
+
+  // M2 诗词库（所有人可用）
+  { path: '/poems', component: () => import('@/views/poems/PoemList.vue') },
+
+  // M3 闯关（USER）
+  { path: '/challenge', component: () => import('@/views/challenge/ChallengeList.vue'), meta: { role: 'USER' } },
+
+  // M4 复习（USER）
+  { path: '/review', component: () => import('@/views/review/ReviewPlan.vue'), meta: { role: 'USER' } },
+
+  // M6 诗人生平时间线
+  { path: '/poet-timeline', component: () => import('@/views/poet-timeline/PoetTimeline.vue') },
+
+  // M5 管理员（ADMIN）
+  { path: '/admin', component: () => import('@/views/admin/UserManage.vue'), meta: { role: 'ADMIN' } },
+
+  { path: '/:pathMatch(.*)*', redirect: '/poems' },
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+})
+
+// 路由守卫
+router.beforeEach((to) => {
+  const userStore = useUserStore()
+  if (to.meta.public) return true
+  if (!userStore.isLoggedIn) return { path: '/auth/login', query: { redirect: to.fullPath } }
+  if (to.meta.role && userStore.user.role !== to.meta.role) return { path: '/poems' }
+  return true
+})
+
+export default router
