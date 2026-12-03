@@ -40,6 +40,8 @@ venv/
 .mypy_cache/
 .coverage
 htmlcov/
+*_demo.py          # 本地造演示数据脚本，不入库
+seed_demo.py
 
 # ---- IDE / 系统 ----
 .idea/

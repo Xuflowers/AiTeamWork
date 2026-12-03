@@ -13,6 +13,7 @@ django-cors-headers = ">=4.3"
 pymysql = ">=1.1"
 pyjwt = ">=2.8"
 python-dotenv = ">=1.0"
+bcrypt = "^5.1.0"
 
 [tool.poetry.group.dev.dependencies]
 # 暂无；后续可加 pytest-django、ruff 等
