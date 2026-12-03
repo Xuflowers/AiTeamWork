@@ -151,7 +151,9 @@ PASSWORD_HASHERS = [
 # ============================================================================
 
 AUTH_PASSWORD_VALIDATORS = [
-    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    # 演示环境放宽到 6 位，与 seed_admin 的 123456 一致（见 DEVELOPMENT.md §九）
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+     'OPTIONS': {'min_length': 6}},
 ]
 
 
@@ -196,6 +198,7 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.AllowAny',  # 默认放行，逐接口加权限
     ],
+    'EXCEPTION_HANDLER': 'users.responses.api_exception_handler',  # SPEC §4.3 统一错误码
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
 }
