@@ -303,6 +303,24 @@ function removeArranged(index) {
 function isAnswered(question) {
   const value = answers.value[question.question_id]
   if (value === undefined || value === null || value === '') return false
+
+  // 匹配题：必须每一首诗词都选了作者，只填一部分不算完成
+  if (question.type === 'match') {
+    const left = question.options?.left || []
+    if (!left.length) return false
+    return left.every((title) => {
+      const picked = value[title]
+      return picked !== undefined && picked !== null && picked !== ''
+    })
+  }
+
+  // 排序题：必须把所有句子都排进去
+  if (question.type === 'arrange') {
+    if (!Array.isArray(value)) return false
+    const total = question.options?.items?.length || 0
+    return value.length === total && total > 0
+  }
+
   if (Array.isArray(value)) return value.length > 0
   if (typeof value === 'object') return Object.keys(value).length > 0
   return true
@@ -331,6 +349,9 @@ async function submit() {
     }))
     result.value = await submitLevel(levelIndex.value, payload)
     level.value = { ...level.value, best_score: result.value.best_score }
+  } catch (error) {
+    // 错误提示由 request.js 的响应拦截器统一弹出，这里保证异常不外泄，
+    // 用户停留在答题页可重新提交。
   } finally {
     submitting.value = false
   }
@@ -630,7 +651,9 @@ onMounted(load)
 
   .result-score {
     font-family: $font-song;
-    font-size: 44px;
+    // §3.2 Data 层级（24px / 700）为统计数字规范；分数是结果页主数字，
+    // 按规范取 Data 层级，不使用规范外的 44px。
+    font-size: 24px;
     font-weight: 700;
     line-height: 1;
     color: $text-primary;
@@ -640,7 +663,8 @@ onMounted(load)
     .result-verdict {
       margin: 0 0 $spacing-xs;
       font-family: $font-song;
-      font-size: 18px;
+      // §3.2 H2 区域标题层级（17px / 700）
+      font-size: 17px;
       color: $text-primary;
     }
 
@@ -665,7 +689,7 @@ onMounted(load)
 }
 
 .detail-item {
-  padding: 14px $spacing-base;
+  padding: $spacing-base;
   border: 1px solid $border-basic;
   border-radius: $radius-base;
   border-left: 3px solid $border-dark;

@@ -8,6 +8,7 @@
 用户 ID 取自 JWT payload 的 ``request.user``（M1 的 JWTAuthentication 已解析）。
 统一响应体复用 users.responses.ok（SPEC §4.1）。
 """
+from django.db import IntegrityError
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -80,7 +81,8 @@ def challenge_submit(request, level_index: int):
     每题 20 分，答错不得分不扣分；>= 60 分通关（SPEC §3.3）。
     同一用户同一关只保留历史最高分：低于或等于旧记录不覆盖。
     """
-    questions, error = services.build_level(level_index)
+    # 先判定关卡是否可出题：越界/素材不足一律 404，与提交内容无关
+    _, error = services.build_level(level_index)
     if error:
         return Response(
             {'code': 40401, 'message': error, 'data': None},
@@ -88,22 +90,30 @@ def challenge_submit(request, level_index: int):
         )
 
     payload = SubmitSerializer.build(request.data)
-    graded, grade_error = services.grade_level(level_index, payload['answers'])
-    if grade_error:
+    graded, error = services.grade_level(level_index, payload['answers'])
+    if error:
+        # 建题与判分之间题库发生变化的极端情形，保持同一错误口径
         return Response(
-            {'code': 40401, 'message': grade_error, 'data': None},
+            {'code': 40401, 'message': error, 'data': None},
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    record, created = ChallengeRecord.objects.get_or_create(
-        user_id=request.user.pk,
-        level_index=level_index,
-        defaults={
-            'score': graded['score'],
-            'max_score': graded['max_score'],
-            'passed': graded['passed'],
-        },
-    )
+    try:
+        record, created = ChallengeRecord.objects.get_or_create(
+            user_id=request.user.pk,
+            level_index=level_index,
+            defaults={
+                'score': graded['score'],
+                'max_score': graded['max_score'],
+                'passed': graded['passed'],
+            },
+        )
+    except IntegrityError:
+        # 并发重复提交：唯一约束兜底，回退为读取已存在记录
+        record = ChallengeRecord.objects.get(
+            user_id=request.user.pk, level_index=level_index,
+        )
+        created = False
 
     best_updated = False
     if created:

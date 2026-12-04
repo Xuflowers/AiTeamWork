@@ -6,6 +6,9 @@
 覆盖：
 - 票 #24：关卡列表 GET /api/v1/levels
 - 票 #25：出题 GET /api/v1/challenge/{levelIndex}
+- 票 #26：提交判分 POST /api/v1/challenge/{levelIndex}/submit
+  （判分用例仅用 services.build_level 构造**正确答案输入**，断言仍全部落在
+  HTTP 响应与数据库记录上，不直接调用判分函数。）
 """
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
@@ -338,8 +341,8 @@ class ChallengeSubmitTests(APITestCase):
         self.assertEqual(data["score"], 60)
         self.assertTrue(data["passed"], "60 分应判定通关")
 
-    def test_fifty_nine_points_does_not_pass(self):
-        """答对 2 题只有 40 分，不通关。"""
+    def test_two_correct_scores_forty_and_does_not_pass(self):
+        """答对 2 题得 40 分，低于通关线，不通关。"""
         correct = self._answers_all_correct()
         questions = self._detail().data["data"]["questions"]
 
@@ -436,6 +439,17 @@ class ChallengeSubmitTests(APITestCase):
         record = ChallengeRecord.objects.get(user_id=self.user.pk, level_index=0)
         self.assertEqual(record.score, 100)
         self.assertTrue(record.passed)
+
+    def test_equal_score_does_not_overwrite(self):
+        """新成绩等于历史最高分时不覆盖记录，best_updated 为假（SPEC「低于或等于」）。"""
+        full = self._answers_all_correct()
+        self._submit(full)
+
+        data = self._submit(full).data["data"]
+
+        self.assertEqual(data["score"], 100)
+        self.assertEqual(data["best_score"], 100)
+        self.assertFalse(data["best_updated"], "等于最高分不应标记为更新")
 
     def test_first_attempt_creates_record(self):
         """首次通关创建记录，「最高分被更新」为真。"""
