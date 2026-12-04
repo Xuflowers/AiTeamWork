@@ -20,6 +20,7 @@
         :key="level.level_index"
         class="level-card"
         :class="{ 'is-passed': level.passed }"
+        @click="enterLevel(level)"
       >
         <div class="level-head">
           <span class="level-name">{{ level.name }}</span>
@@ -55,7 +56,10 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { fetchLevels } from '@/api/challenge'
+
+const router = useRouter()
 
 const levels = ref([])
 const meta = ref({ questions_per_level: 5, pass_score: 60 })
@@ -83,6 +87,10 @@ async function load() {
 }
 
 onMounted(load)
+
+function enterLevel(level) {
+  router.push(`/challenge/${level.level_index}`)
+}
 </script>
 
 <style lang="scss" scoped>
@@ -116,6 +124,7 @@ onMounted(load)
 
 .level-card {
   border-left: 4px solid $primary;
+  cursor: pointer;
 
   &.is-passed {
     border-left-color: $success;

@@ -10,3 +10,8 @@ import request from '@/api/request'
 export function fetchLevels() {
   return request.get('/levels')
 }
+
+/** #10 获取第 N 关的 5 道随机题 */
+export function fetchLevel(levelIndex) {
+  return request.get(`/challenge/${levelIndex}`)
+}

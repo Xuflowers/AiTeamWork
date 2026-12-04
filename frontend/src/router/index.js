@@ -19,6 +19,7 @@ const routes = [
 
   // M3 闯关（USER）
   { path: '/challenge', component: () => import('@/views/challenge/ChallengeList.vue'), meta: { role: 'USER' } },
+  { path: '/challenge/:levelIndex', component: () => import('@/views/challenge/ChallengePlay.vue'), meta: { role: 'USER' } },
 
   // M4 复习（USER）
   { path: '/review', component: () => import('@/views/review/ReviewPlan.vue'), meta: { role: 'USER' } },

@@ -5,8 +5,9 @@
 """
 from django.urls import path
 
-from .views import level_list
+from .views import challenge_detail, level_list
 
 urlpatterns = [
     path('levels', level_list, name='challenge-level-list'),
+    path('challenge/<int:level_index>', challenge_detail, name='challenge-detail'),
 ]

@@ -75,3 +75,56 @@ class LevelListSerializer(serializers.Serializer):
         })
         serializer.is_valid(raise_exception=True)
         return serializer.data
+
+class QuestionSerializer(serializers.Serializer):
+    """单道题（出题响应的 data.questions 元素，不含答案与解析）"""
+
+    question_id = serializers.CharField(help_text='题目标识，提交判分时回传')
+    type = serializers.ChoiceField(
+        choices=services.QUESTION_TYPES, help_text='题型',
+    )
+    type_label = serializers.CharField(max_length=10, help_text='题型中文标签')
+    stem = serializers.CharField(help_text='题干')
+    options = serializers.JSONField(
+        allow_null=True, required=False, help_text='选项或辅助载荷，因题型而异',
+    )
+    payload = serializers.JSONField(
+        required=False, help_text='供前端渲染的附加信息',
+    )
+
+    @classmethod
+    def build(cls, question: dict):
+        serializer = cls(data=question)
+        serializer.is_valid(raise_exception=True)
+        return serializer.data
+
+
+class ChallengeDetailSerializer(serializers.Serializer):
+    """关卡详情响应体 data"""
+
+    level_index = serializers.IntegerField(min_value=0)
+    name = serializers.CharField(max_length=50)
+    difficulty = serializers.IntegerField(min_value=1, max_value=services.MAX_DIFFICULTY)
+    questions = QuestionSerializer(many=True)
+    max_score = serializers.IntegerField(min_value=1)
+    pass_score = serializers.IntegerField(min_value=1)
+    points_per_question = serializers.IntegerField(min_value=1)
+    best_score = serializers.IntegerField(min_value=0)
+    passed = serializers.BooleanField()
+
+    @classmethod
+    def build(cls, level_index: int, questions, record=None):
+        best_score = record.score if record else 0
+        serializer = cls(data={
+            'level_index': level_index,
+            'name': f'第 {level_index + 1} 关',
+            'difficulty': services.difficulty_stars(level_index),
+            'questions': questions,
+            'max_score': services.MAX_SCORE,
+            'pass_score': services.PASS_SCORE,
+            'points_per_question': services.POINTS_PER_QUESTION,
+            'best_score': best_score,
+            'passed': best_score >= services.PASS_SCORE,
+        })
+        serializer.is_valid(raise_exception=True)
+        return serializer.data
