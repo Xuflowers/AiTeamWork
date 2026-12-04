@@ -1,7 +1,12 @@
-"""challenge app — M3 闯关模式
+"""challenge app 路由 — M3 闯关模式（SPEC §4.2 接口 #9–12）
 
-当前是骨架占位，接口由 willow-yo 在 feature/challenge 分支中实现。
+挂载于项目根 urls.py 的 ``/api/v1/`` 前缀下。
+路径不带尾斜杠，与 SPEC §4.2 及 M1 的写法保持一致。
 """
 from django.urls import path
 
-urlpatterns = []
+from .views import level_list
+
+urlpatterns = [
+    path('levels', level_list, name='challenge-level-list'),
+]
