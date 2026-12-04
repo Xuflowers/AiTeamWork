@@ -1,6 +1,6 @@
 """M3 闯关模式测试（票 #24：关卡列表）。
 
-接缝（已与用户确认）：HTTP API 边界 —— 只通过 /api/v1/levels/ 观察外部行为，
+接缝（已与用户确认）：HTTP API 边界 —— 只通过 /api/v1/levels 观察外部行为，
 不 mock 数据库、不 mock 服务层，用真实 JWT 令牌鉴权（与 M1 一致）。
 """
 from django.contrib.auth import get_user_model
@@ -9,9 +9,11 @@ from rest_framework.test import APITestCase
 from poems.models import Poem
 from poets.models import Poet
 
+from .models import ChallengeRecord
+
 User = get_user_model()
 
-LEVELS_URL = "/api/v1/levels/"
+LEVELS_URL = "/api/v1/levels"
 LOGIN_URL = "/api/v1/auth/login"
 
 
@@ -65,7 +67,7 @@ class LevelListTests(APITestCase):
         self.assertEqual(resp.data["data"]["list"], [])
 
     def test_level_entry_exposes_full_card_fields(self):
-        """关卡条目含序号、名称、难度、题数、满分与通关线。"""
+        """关卡条目含序号、名称、难度、题数、满分。"""
         seed_poems(5)
 
         resp = self.client.get(LEVELS_URL, **self.headers)
@@ -77,7 +79,17 @@ class LevelListTests(APITestCase):
         self.assertLessEqual(first["difficulty"], 5)
         self.assertEqual(first["question_count"], 5)
         self.assertEqual(first["max_score"], 100)
-        self.assertEqual(first["pass_score"], 60)
+
+    def test_response_carries_pass_score_and_question_count(self):
+        """通关线与每题题数在响应层级给出，而非逐条目重复。"""
+        seed_poems(10)
+
+        resp = self.client.get(LEVELS_URL, **self.headers)
+        data = resp.data["data"]
+
+        self.assertEqual(data["pass_score"], 60)
+        self.assertEqual(data["questions_per_level"], 5)
+        self.assertNotIn("pass_score", data["list"][0])
 
     def test_unattempted_level_shows_zero_best_score(self):
         """未作答关卡：最高分 0，attempted 与 passed 均为假。"""
@@ -89,6 +101,32 @@ class LevelListTests(APITestCase):
         self.assertEqual(first["best_score"], 0)
         self.assertFalse(first["attempted"])
         self.assertFalse(first["passed"])
+
+    def test_passed_level_is_flagged(self):
+        """已通关关卡：passed 为真，并带回历史最高分。"""
+        seed_poems(5)
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=80, max_score=100, passed=True,
+        )
+
+        resp = self.client.get(LEVELS_URL, **self.headers)
+        first = resp.data["data"]["list"][0]
+
+        self.assertTrue(first["passed"])
+        self.assertTrue(first["attempted"])
+        self.assertEqual(first["best_score"], 80)
+
+    def test_passed_is_derived_from_score_not_stored_flag(self):
+        """通关状态由「最高分 ≥ 60」推导，不信任库里可能失真的 passed 列。"""
+        seed_poems(5)
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=80, max_score=100, passed=False,
+        )
+
+        resp = self.client.get(LEVELS_URL, **self.headers)
+        first = resp.data["data"]["list"][0]
+
+        self.assertTrue(first["passed"], "分数 80 已达通关线，passed 应为真")
 
     def test_level_list_requires_authentication(self):
         """未登录 → 401 与错误码 40101。"""

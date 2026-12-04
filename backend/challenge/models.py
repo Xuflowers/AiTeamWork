@@ -26,7 +26,6 @@ class ChallengeRecord(models.Model):
     max_score = models.PositiveSmallIntegerField(default=100, help_text='满分，固定 100')
     passed = models.BooleanField(default=False, help_text='是否通关（score >= 60）')
     created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'challenge_records'

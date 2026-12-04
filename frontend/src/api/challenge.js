@@ -8,5 +8,5 @@ import request from '@/api/request'
 
 /** #9 动态关卡列表 */
 export function fetchLevels() {
-  return request.get('/levels/')
+  return request.get('/levels')
 }
