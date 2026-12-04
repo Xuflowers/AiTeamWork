@@ -15,3 +15,8 @@ export function fetchLevels() {
 export function fetchLevel(levelIndex) {
   return request.get(`/challenge/${levelIndex}`)
 }
+
+/** #11 提交作答，返回得分与逐题解析 */
+export function submitLevel(levelIndex, answers) {
+  return request.post(`/challenge/${levelIndex}/submit`, { answers })
+}

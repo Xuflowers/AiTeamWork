@@ -128,3 +128,66 @@ class ChallengeDetailSerializer(serializers.Serializer):
         })
         serializer.is_valid(raise_exception=True)
         return serializer.data
+
+
+class SubmitAnswerSerializer(serializers.Serializer):
+    """单条作答：题目标识 + 用户答案"""
+
+    question_id = serializers.CharField(help_text='题目标识，由出题接口下发')
+    answer = serializers.JSONField(help_text='用户作答，格式因题型而异')
+
+
+class SubmitSerializer(serializers.Serializer):
+    """POST /api/v1/challenge/{levelIndex}/submit 请求体"""
+
+    answers = SubmitAnswerSerializer(many=True, allow_empty=False)
+
+    @classmethod
+    def build(cls, payload):
+        serializer = cls(data=payload)
+        serializer.is_valid(raise_exception=True)
+        return serializer.validated_data
+
+
+class GradedDetailSerializer(serializers.Serializer):
+    """逐题判分明细"""
+
+    question_id = serializers.CharField()
+    type = serializers.ChoiceField(choices=services.QUESTION_TYPES)
+    type_label = serializers.CharField(max_length=10)
+    stem = serializers.CharField()
+    your_answer = serializers.JSONField(allow_null=True)
+    correct_answer = serializers.JSONField()
+    correct = serializers.BooleanField()
+    analysis = serializers.CharField()
+    points = serializers.IntegerField(min_value=0)
+
+
+class GradedResultSerializer(serializers.Serializer):
+    """提交判分的响应体 data"""
+
+    level_index = serializers.IntegerField(min_value=0)
+    score = serializers.IntegerField(min_value=0)
+    max_score = serializers.IntegerField(min_value=1)
+    pass_score = serializers.IntegerField(min_value=1)
+    passed = serializers.BooleanField()
+    correct_count = serializers.IntegerField(min_value=0)
+    best_score = serializers.IntegerField(min_value=0)
+    best_updated = serializers.BooleanField()
+    details = GradedDetailSerializer(many=True)
+
+    @classmethod
+    def build(cls, level_index: int, graded: dict, best_score: int, best_updated: bool):
+        serializer = cls(data={
+            'level_index': level_index,
+            'score': graded['score'],
+            'max_score': graded['max_score'],
+            'pass_score': graded['pass_score'],
+            'passed': graded['passed'],
+            'correct_count': graded['correct_count'],
+            'best_score': best_score,
+            'best_updated': best_updated,
+            'details': graded['details'],
+        })
+        serializer.is_valid(raise_exception=True)
+        return serializer.data

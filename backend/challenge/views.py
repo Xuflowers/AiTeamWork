@@ -1,8 +1,9 @@
 """M3 闯关模式接口（SPEC §4.2 接口 #9–12）
 
 接口列表：
-  GET  /api/v1/levels                    — 动态关卡列表（#9）
-  GET  /api/v1/challenge/{level_index}   — 第 N 关的 5 道随机题（#10）
+  GET  /api/v1/levels                          — 动态关卡列表（#9）
+  GET  /api/v1/challenge/{level_index}         — 第 N 关的 5 道随机题（#10）
+  POST /api/v1/challenge/{level_index}/submit  — 提交作答并判分（#11）
 
 用户 ID 取自 JWT payload 的 ``request.user``（M1 的 JWTAuthentication 已解析）。
 统一响应体复用 users.responses.ok（SPEC §4.1）。
@@ -18,9 +19,11 @@ from . import services
 from .models import ChallengeRecord
 from .serializers import (
     ChallengeDetailSerializer,
+    GradedResultSerializer,
     LevelListSerializer,
     LevelSummarySerializer,
     QuestionSerializer,
+    SubmitSerializer,
 )
 
 
@@ -67,3 +70,51 @@ def challenge_detail(request, level_index: int):
 
     public = [QuestionSerializer.build(services.public_question(q)) for q in questions]
     return ok(ChallengeDetailSerializer.build(level_index, public, record))
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def challenge_submit(request, level_index: int):
+    """POST /api/v1/challenge/{level_index}/submit —— 提交作答并判分
+
+    每题 20 分，答错不得分不扣分；>= 60 分通关（SPEC §3.3）。
+    同一用户同一关只保留历史最高分：低于或等于旧记录不覆盖。
+    """
+    questions, error = services.build_level(level_index)
+    if error:
+        return Response(
+            {'code': 40401, 'message': error, 'data': None},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    payload = SubmitSerializer.build(request.data)
+    graded, grade_error = services.grade_level(level_index, payload['answers'])
+    if grade_error:
+        return Response(
+            {'code': 40401, 'message': grade_error, 'data': None},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    record, created = ChallengeRecord.objects.get_or_create(
+        user_id=request.user.pk,
+        level_index=level_index,
+        defaults={
+            'score': graded['score'],
+            'max_score': graded['max_score'],
+            'passed': graded['passed'],
+        },
+    )
+
+    best_updated = False
+    if created:
+        best_updated = True
+    elif graded['score'] > record.score:
+        record.score = graded['score']
+        record.max_score = graded['max_score']
+        record.passed = graded['passed']
+        record.save(update_fields=['score', 'max_score', 'passed', 'updated_at'])
+        best_updated = True
+
+    return ok(GradedResultSerializer.build(
+        level_index, graded, record.score, best_updated,
+    ))

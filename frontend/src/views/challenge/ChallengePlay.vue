@@ -1,12 +1,11 @@
 <!--
-  M3 闯关 —— 答题页（票 #25）
+  M3 闯关 —— 答题页与结果页（票 #25 出题作答 + 票 #26 提交判分）
   负责人：willow-yo
   规约：docs/渲染风格规约.md
     §6.4 单题卡片、居中最大宽度 680px
     §6.4 答题状态不加 hover 上浮（考试状态不应有浮动）
     §6.4 选项白底圆角，选中态赭石描边 + 浅赭底
     §2.3 / §9.4 颜色一律引用主题令牌，不硬编码色值
-  说明：本票只做出题与作答交互，提交判分在 #26 实现。
 -->
 <template>
   <div class="page challenge-play-page">
@@ -15,11 +14,14 @@
       <el-button link @click="goBack">← 返回关卡</el-button>
       <span class="level-title">{{ level.name }}</span>
       <div class="bar-right">
-        <span class="bar-item">进度 {{ currentIndex + 1 }} / {{ questions.length }}</span>
-        <span class="bar-item">历史最高 {{ level.best_score }}</span>
+        <template v-if="!result">
+          <span class="bar-item">进度 {{ currentIndex + 1 }} / {{ questions.length }}</span>
+          <span class="bar-item">历史最高 {{ level.best_score }}</span>
+        </template>
       </div>
     </header>
 
+    <!-- 关卡不存在 / 题库不足 -->
     <el-card v-if="failed" class="state-card">
       <el-empty description="关卡不存在或题库数据不足，无法出题" />
       <div class="state-actions">
@@ -27,126 +29,182 @@
       </div>
     </el-card>
 
-    <el-card v-else v-loading="loading" class="question-card">
-      <template v-if="currentQuestion">
-        <div class="question-head">
-          <el-tag size="small" effect="plain">{{ currentQuestion.type_label }}</el-tag>
-          <span class="q-index">第 {{ currentIndex + 1 }} 题</span>
+    <!-- 结果页 -->
+    <el-card v-else-if="result" class="result-card">
+      <div class="result-head" :class="result.passed ? 'is-pass' : 'is-fail'">
+        <span class="result-score">{{ result.score }}</span>
+        <div class="result-meta">
+          <p class="result-verdict">{{ result.passed ? '🎉 恭喜通关' : '继续努力' }}</p>
+          <p class="result-sub">
+            答对 {{ result.correct_count }} / {{ result.details.length }} 题 ·
+            通关线 {{ result.pass_score }} 分 ·
+            历史最高 {{ result.best_score }} 分
+          </p>
+          <p v-if="result.best_updated" class="result-tip">已刷新你的最高分</p>
         </div>
+      </div>
 
-        <p class="question-stem">{{ currentQuestion.stem }}</p>
-
-        <!-- 选择题 -->
-        <div v-if="currentQuestion.type === 'choice'" class="option-list">
-          <div
-            v-for="(option, index) in currentQuestion.options"
-            :key="index"
-            class="option-item"
-            :class="{ 'is-selected': answers[currentQuestion.question_id] === LETTERS[index] }"
-            @click="setAnswer(LETTERS[index])"
-          >
-            <span class="option-letter">{{ LETTERS[index] }}</span>
-            <span class="option-text">{{ option }}</span>
+      <div class="detail-list">
+        <div
+          v-for="(detail, index) in result.details"
+          :key="detail.question_id"
+          class="detail-item"
+          :class="detail.correct ? 'is-correct' : 'is-wrong'"
+        >
+          <div class="detail-head">
+            <span class="detail-index">第 {{ index + 1 }} 题 · {{ detail.type_label }}</span>
+            <el-tag :type="detail.correct ? 'success' : 'danger'" size="small" effect="plain">
+              {{ detail.correct ? `答对 +${detail.points}` : '答错 +0' }}
+            </el-tag>
           </div>
-        </div>
 
-        <!-- 判断题 -->
-        <div v-else-if="currentQuestion.type === 'judge'" class="option-list judge-list">
-          <div
-            v-for="option in JUDGE_OPTIONS"
-            :key="option"
-            class="option-item"
-            :class="{ 'is-selected': answers[currentQuestion.question_id] === option }"
-            @click="setAnswer(option)"
-          >
-            <span class="option-text">{{ option }}</span>
-          </div>
+          <p class="detail-stem">{{ detail.stem }}</p>
+          <p class="detail-line">
+            你的答案：<strong>{{ formatAnswer(detail.your_answer) || '未作答' }}</strong>
+          </p>
+          <p v-if="!detail.correct" class="detail-line">
+            正确答案：<strong class="text-ok">{{ formatAnswer(detail.correct_answer) }}</strong>
+          </p>
+          <p class="detail-analysis">解析：{{ detail.analysis }}</p>
         </div>
+      </div>
 
-        <!-- 填空题 -->
-        <div v-else-if="currentQuestion.type === 'fill'" class="fill-area">
-          <el-input
-            :model-value="answers[currentQuestion.question_id] || ''"
-            placeholder="请补充空缺部分"
-            size="large"
-            @update:model-value="setAnswer($event)"
-          />
-        </div>
-
-        <!-- 匹配题 -->
-        <div v-else-if="currentQuestion.type === 'match'" class="match-area">
-          <div
-            v-for="title in currentQuestion.options.left"
-            :key="title"
-            class="match-row"
-          >
-            <span class="match-left">《{{ title }}》</span>
-            <el-select
-              :model-value="matchValue(title)"
-              placeholder="选择作者"
-              class="match-select"
-              @update:model-value="setMatch(title, $event)"
-            >
-              <el-option
-                v-for="author in currentQuestion.options.right"
-                :key="author"
-                :label="author"
-                :value="author"
-              />
-            </el-select>
-          </div>
-        </div>
-
-        <!-- 排序题 -->
-        <div v-else-if="currentQuestion.type === 'arrange'" class="arrange-area">
-          <p class="hint">按正确顺序点击诗句（点击已选项可移除）</p>
-          <div class="arrange-chosen">
-            <el-tag
-              v-for="(line, index) in arrangeChosen"
-              :key="line"
-              closable
-              class="chosen-tag"
-              @close="removeArranged(index)"
-            >{{ index + 1 }}. {{ line }}</el-tag>
-          </div>
-          <div class="arrange-pool">
-            <div
-              v-for="line in arrangePool"
-              :key="line"
-              class="arrange-item"
-              @click="pickArranged(line)"
-            >{{ line }}</div>
-          </div>
-        </div>
-
-        <!-- 底部导航 -->
-        <div class="card-footer">
-          <el-button :disabled="currentIndex === 0" @click="prevQuestion">上一题</el-button>
-          <el-button
-            :disabled="currentIndex === questions.length - 1"
-            @click="nextQuestion"
-          >下一题</el-button>
-        </div>
-      </template>
+      <div class="result-footer">
+        <el-button @click="goBack">返回关卡列表</el-button>
+        <el-button type="primary" @click="retry">再闯一次</el-button>
+      </div>
     </el-card>
 
-    <!-- 题号导航 -->
-    <div v-if="!failed && questions.length" class="question-nav">
-      <span
-        v-for="(question, index) in questions"
-        :key="question.question_id"
-        class="nav-dot"
-        :class="{ 'is-current': index === currentIndex, 'is-answered': isAnswered(question) }"
-        @click="currentIndex = index"
-      >{{ index + 1 }}</span>
-    </div>
+    <!-- 答题页 -->
+    <template v-else>
+      <el-card v-loading="loading" class="question-card">
+        <template v-if="currentQuestion">
+          <div class="question-head">
+            <el-tag size="small" effect="plain">{{ currentQuestion.type_label }}</el-tag>
+            <span class="q-index">第 {{ currentIndex + 1 }} 题</span>
+          </div>
+
+          <p class="question-stem">{{ currentQuestion.stem }}</p>
+
+          <!-- 选择题 -->
+          <div v-if="currentQuestion.type === 'choice'" class="option-list">
+            <div
+              v-for="(option, index) in currentQuestion.options"
+              :key="index"
+              class="option-item"
+              :class="{ 'is-selected': answers[currentQuestion.question_id] === LETTERS[index] }"
+              @click="setAnswer(LETTERS[index])"
+            >
+              <span class="option-letter">{{ LETTERS[index] }}</span>
+              <span class="option-text">{{ option }}</span>
+            </div>
+          </div>
+
+          <!-- 判断题 -->
+          <div v-else-if="currentQuestion.type === 'judge'" class="option-list judge-list">
+            <div
+              v-for="option in JUDGE_OPTIONS"
+              :key="option"
+              class="option-item"
+              :class="{ 'is-selected': answers[currentQuestion.question_id] === option }"
+              @click="setAnswer(option)"
+            >
+              <span class="option-text">{{ option }}</span>
+            </div>
+          </div>
+
+          <!-- 填空题 -->
+          <div v-else-if="currentQuestion.type === 'fill'" class="fill-area">
+            <el-input
+              :model-value="answers[currentQuestion.question_id] || ''"
+              placeholder="请补充空缺部分"
+              size="large"
+              @update:model-value="setAnswer($event)"
+            />
+          </div>
+
+          <!-- 匹配题 -->
+          <div v-else-if="currentQuestion.type === 'match'" class="match-area">
+            <div
+              v-for="title in currentQuestion.options.left"
+              :key="title"
+              class="match-row"
+            >
+              <span class="match-left">《{{ title }}》</span>
+              <el-select
+                :model-value="matchValue(title)"
+                placeholder="选择作者"
+                class="match-select"
+                @update:model-value="setMatch(title, $event)"
+              >
+                <el-option
+                  v-for="author in currentQuestion.options.right"
+                  :key="author"
+                  :label="author"
+                  :value="author"
+                />
+              </el-select>
+            </div>
+          </div>
+
+          <!-- 排序题 -->
+          <div v-else-if="currentQuestion.type === 'arrange'" class="arrange-area">
+            <p class="hint">按正确顺序点击诗句（点击已选项可移除）</p>
+            <div class="arrange-chosen">
+              <el-tag
+                v-for="(line, index) in arrangeChosen"
+                :key="line"
+                closable
+                class="chosen-tag"
+                @close="removeArranged(index)"
+              >{{ index + 1 }}. {{ line }}</el-tag>
+            </div>
+            <div class="arrange-pool">
+              <div
+                v-for="line in arrangePool"
+                :key="line"
+                class="arrange-item"
+                @click="pickArranged(line)"
+              >{{ line }}</div>
+            </div>
+          </div>
+
+          <!-- 底部导航 -->
+          <div class="card-footer">
+            <el-button :disabled="currentIndex === 0" @click="prevQuestion">上一题</el-button>
+            <el-button
+              v-if="currentIndex < questions.length - 1"
+              @click="nextQuestion"
+            >下一题</el-button>
+            <el-button
+              v-else
+              type="primary"
+              :loading="submitting"
+              @click="submit"
+            >提交</el-button>
+          </div>
+        </template>
+      </el-card>
+
+      <!-- 题号导航 -->
+      <div v-if="questions.length" class="question-nav">
+        <span
+          v-for="(question, index) in questions"
+          :key="question.question_id"
+          class="nav-dot"
+          :class="{ 'is-current': index === currentIndex, 'is-answered': isAnswered(question) }"
+          @click="currentIndex = index"
+        >{{ index + 1 }}</span>
+      </div>
+    </template>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { fetchLevel } from '@/api/challenge'
+import { ElMessage } from 'element-plus'
+import { fetchLevel, submitLevel } from '@/api/challenge'
 
 const LETTERS = ['A', 'B', 'C', 'D']
 const JUDGE_OPTIONS = ['对', '错']
@@ -161,6 +219,8 @@ const arrangeState = ref({})
 const currentIndex = ref(0)
 const loading = ref(false)
 const failed = ref(false)
+const submitting = ref(false)
+const result = ref(null)
 
 const levelIndex = computed(() => Number(route.params.levelIndex))
 
@@ -187,14 +247,7 @@ async function load() {
       name: data.name || `第 ${levelIndex.value + 1} 关`,
       best_score: data.best_score ?? 0,
     }
-
-    const state = {}
-    for (const question of questions.value) {
-      if (question.type === 'arrange') {
-        state[question.question_id] = { chosen: [] }
-      }
-    }
-    arrangeState.value = state
+    resetArrangeState()
   } catch (error) {
     // 错误提示由 request.js 拦截器统一弹出，这里只切到失败态
     failed.value = true
@@ -202,6 +255,16 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function resetArrangeState() {
+  const state = {}
+  for (const question of questions.value) {
+    if (question.type === 'arrange') {
+      state[question.question_id] = { chosen: [] }
+    }
+  }
+  arrangeState.value = state
 }
 
 function setAnswer(value) {
@@ -253,8 +316,47 @@ function nextQuestion() {
   if (currentIndex.value < questions.value.length - 1) currentIndex.value += 1
 }
 
+async function submit() {
+  const unanswered = questions.value.filter((question) => !isAnswered(question))
+  if (unanswered.length > 0) {
+    ElMessage.warning(`还有 ${unanswered.length} 题未作答，请先完成`)
+    return
+  }
+
+  submitting.value = true
+  try {
+    const payload = questions.value.map((question) => ({
+      question_id: question.question_id,
+      answer: answers.value[question.question_id],
+    }))
+    result.value = await submitLevel(levelIndex.value, payload)
+    level.value = { ...level.value, best_score: result.value.best_score }
+  } finally {
+    submitting.value = false
+  }
+}
+
+function retry() {
+  result.value = null
+  answers.value = {}
+  currentIndex.value = 0
+  resetArrangeState()
+  load()
+}
+
 function goBack() {
   router.push('/challenge')
+}
+
+function formatAnswer(value) {
+  if (value === undefined || value === null || value === '') return ''
+  if (Array.isArray(value)) return value.join(' / ')
+  if (typeof value === 'object') {
+    return Object.entries(value)
+      .map(([key, author]) => `《${key}》→ ${author}`)
+      .join('；')
+  }
+  return String(value)
 }
 
 onMounted(load)
@@ -505,5 +607,123 @@ onMounted(load)
     border-color: $primary;
     color: $card-bg;
   }
+}
+
+// ---- 结果页 ----
+.result-head {
+  display: flex;
+  align-items: center;
+  gap: $spacing-lg;
+  padding: $spacing-lg;
+  border-radius: $radius-card;
+  margin-bottom: $spacing-lg;
+
+  &.is-pass {
+    background: $primary-bg;
+    border-left: 4px solid $success;
+  }
+
+  &.is-fail {
+    background: $sidebar-bg;
+    border-left: 4px solid $danger;
+  }
+
+  .result-score {
+    font-family: $font-song;
+    font-size: 44px;
+    font-weight: 700;
+    line-height: 1;
+    color: $text-primary;
+  }
+
+  .result-meta {
+    .result-verdict {
+      margin: 0 0 $spacing-xs;
+      font-family: $font-song;
+      font-size: 18px;
+      color: $text-primary;
+    }
+
+    .result-sub {
+      margin: 0;
+      font-size: 13px;
+      color: $text-secondary;
+    }
+
+    .result-tip {
+      margin: $spacing-xs 0 0;
+      font-size: 12px;
+      color: $success;
+    }
+  }
+}
+
+.detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-md;
+}
+
+.detail-item {
+  padding: 14px $spacing-base;
+  border: 1px solid $border-basic;
+  border-radius: $radius-base;
+  border-left: 3px solid $border-dark;
+
+  &.is-correct {
+    border-left-color: $success;
+  }
+
+  &.is-wrong {
+    border-left-color: $danger;
+  }
+}
+
+.detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: $spacing-sm;
+
+  .detail-index {
+    font-size: 12px;
+    color: $text-secondary;
+  }
+}
+
+.detail-stem {
+  font-family: $font-kai;
+  font-size: 15px;
+  color: $text-primary;
+  margin: 0 0 $spacing-sm;
+  line-height: 1.8;
+}
+
+.detail-line {
+  margin: 0 0 $spacing-xs;
+  font-size: 13px;
+  color: $text-regular;
+
+  strong {
+    color: $text-primary;
+  }
+
+  .text-ok {
+    color: $success;
+  }
+}
+
+.detail-analysis {
+  margin: $spacing-sm 0 0;
+  font-size: 13px;
+  color: $text-secondary;
+  line-height: 1.7;
+}
+
+.result-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: $spacing-md;
+  margin-top: $spacing-lg;
 }
 </style>
