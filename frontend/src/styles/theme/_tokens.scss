@@ -57,3 +57,7 @@ $radius-card:   8px;
 // ---- 动效 ----
 $ease:    0.2s ease;
 $ease-in: 0.25s ease-in-out;
+
+// 阴影不在此处定义：规约 §2.1 以 CSS 变量 --shadow-sm/md/lg 表达，
+// 定义在 elegant.scss 的 :root 中，业务层用 var(--shadow-md) 引用。
+
