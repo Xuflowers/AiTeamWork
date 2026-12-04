@@ -3,7 +3,7 @@
 接口列表：
   GET  /api/v1/levels   — 动态关卡列表（#9）
 
-用户 ID 从 JWT payload 解析（request.user.pk），与 M4 复习模块一致。
+用户 ID 取自 JWT payload 的 ``request.user``（M1 的 JWTAuthentication 已解析）。
 统一响应体复用 users.responses.ok（SPEC §4.1）。
 """
 from rest_framework.decorators import api_view, permission_classes
@@ -32,15 +32,8 @@ def level_list(request):
     }
 
     levels = [
-        LevelSummarySerializer.from_record(index, records.get(index))
+        LevelSummarySerializer.build(index, records.get(index))
         for index in range(total)
     ]
 
-    payload = LevelListSerializer({
-        'list': levels,
-        'total': total,
-        'questions_per_level': services.QUESTIONS_PER_LEVEL,
-        'pass_score': services.PASS_SCORE,
-    }).data
-
-    return ok(payload)
+    return ok(LevelListSerializer.build(levels, total))

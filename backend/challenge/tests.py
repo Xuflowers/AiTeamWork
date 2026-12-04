@@ -41,7 +41,7 @@ def seed_poems(count, poet=None):
 
 
 class LevelListTests(APITestCase):
-    """GET /api/v1/levels/ —— 动态关卡列表（SPEC §4.2 接口 #9）"""
+    """GET /api/v1/levels —— 动态关卡列表（SPEC §4.2 接口 #9）"""
 
     def setUp(self):
         self.user = make_user("tester")

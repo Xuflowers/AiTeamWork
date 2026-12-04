@@ -15,14 +15,9 @@ PASS_SCORE = 60
 MAX_DIFFICULTY = 5
 
 
-def level_count(total_poems: int) -> int:
-    """关卡数 = ⌊诗词总数 / 5⌋（不足 5 首不成关）。"""
-    return total_poems // QUESTIONS_PER_LEVEL
-
-
 def total_levels() -> int:
-    """当前诗词库能生成的关卡总数。"""
-    return level_count(Poem.objects.count())
+    """当前诗词库能生成的关卡总数 = ⌊诗词总数 / 5⌋（不足 5 首不成关）。"""
+    return Poem.objects.count() // QUESTIONS_PER_LEVEL
 
 
 def difficulty_stars(level_index: int) -> int:

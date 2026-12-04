@@ -1,13 +1,17 @@
 <!--
   M3 闯关 —— 关卡列表（票 #24）
   负责人：willow-yo
-  规约：docs/渲染风格规约.md §5.5 卡片、§6.4 布局、§4.2 主容器 1200px
+  规约：docs/渲染风格规约.md §5.5 卡片、§4.2 主容器 1200px、§4.1 间距令牌
+
+  注：§6.4 描述的是答题页（单题卡片、680px），不是本页；本页是关卡网格。
 -->
 <template>
-  <div class="page challenge-list-page">
+  <div class="page">
     <header class="page-header">
       <h2>🎯 闯关模式</h2>
-      <p class="subtitle">每关 {{ meta.questions_per_level }} 题，{{ meta.pass_score }} 分即可通关</p>
+      <p class="subtitle">
+        每关 {{ meta.questions_per_level }} 题，{{ meta.pass_score }} 分即可通关
+      </p>
     </header>
 
     <div v-loading="loading" class="level-grid">
@@ -16,7 +20,6 @@
         :key="level.level_index"
         class="level-card"
         :class="{ 'is-passed': level.passed }"
-        shadow="never"
       >
         <div class="level-head">
           <span class="level-name">{{ level.name }}</span>
@@ -52,7 +55,6 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
 import { fetchLevels } from '@/api/challenge'
 
 const levels = ref([])
@@ -71,10 +73,10 @@ async function load() {
       pass_score: data.pass_score ?? 60,
     }
   } catch (error) {
-    // 失败与「诗词不足」是两种状态，不能混为一谈
+    // 失败与「诗词不足」是两种状态，不能混为一谈。
+    // 错误提示由 api/request.js 的响应拦截器统一弹出，这里不重复提示。
     failed.value = true
     levels.value = []
-    ElMessage.error('关卡加载失败，请稍后重试')
   } finally {
     loading.value = false
   }
@@ -110,7 +112,6 @@ onMounted(load)
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: $spacing-base;
-  min-height: 160px;
 }
 
 .level-card {

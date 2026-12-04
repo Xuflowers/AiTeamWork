@@ -55,8 +55,6 @@ $radius-card:   8px;
 $ease:    0.2s ease;
 $ease-in: 0.25s ease-in-out;
 
-// ---- 阴影（规约 §2.1：sm 文字/卡片、md 弹层/浮层、lg dialog）----
-$shadow-sm: 0 1px 2px rgba(139, 69, 19, 0.04);
-$shadow-md: 0 2px 8px rgba(139, 69, 19, 0.06);
-$shadow-lg: 0 8px 24px rgba(139, 69, 19, 0.10);
+// 阴影不在此处定义：规约 §2.1 以 CSS 变量 --shadow-sm/md/lg 表达，
+// 定义在 elegant.scss 的 :root 中，业务层用 var(--shadow-md) 引用。
 

@@ -18,6 +18,9 @@ class ChallengeRecord(models.Model):
       - 满分 100，每题 20 分（答错不得分，不倒扣）
       - ≥ 60 分判通关
       - 同一用户重复进入同一关：只保留历史最高分
+
+    ``passed`` 是写入时的快照列；对外读取一律由「历史最高分 >= 60」重新推导
+    （见 serializers.LevelSummarySerializer），避免列与分数不一致时对外暴露错误状态。
     """
 
     user_id = models.PositiveBigIntegerField(db_index=True, help_text='用户 ID，取自 JWT payload')
@@ -26,6 +29,7 @@ class ChallengeRecord(models.Model):
     max_score = models.PositiveSmallIntegerField(default=100, help_text='满分，固定 100')
     passed = models.BooleanField(default=False, help_text='是否通关（score >= 60）')
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'challenge_records'
