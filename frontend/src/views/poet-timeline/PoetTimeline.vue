@@ -35,7 +35,9 @@
       <!-- 左侧：诗人列表（§6.7 + §5.6）---->
       <el-col :span="8">
         <el-card>
-          <template #header>诗人 · {{ poets.length }}</template>
+          <template #header>
+            诗人 · {{ pagination.total }}
+          </template>
           <div v-if="poets.length === 0 && !loading" class="empty-wrap">
             <el-empty description="暂无诗人数据" />
           </div>
@@ -56,6 +58,18 @@
               </div>
               <div v-if="p.bio" class="poet-bio">{{ p.bio.slice(0, 40) }}{{ p.bio.length > 40 ? '…' : '' }}</div>
             </div>
+          </div>
+          <!-- 侧栏分页：紧凑布局，省空间 -->
+          <div v-if="pagination.pages > 1" class="poet-pagination">
+            <el-pagination
+              background
+              layout="prev, pager, next"
+              :page-size="pagination.page_size"
+              :total="pagination.total"
+              v-model:current-page="pagination.page"
+              @current-change="loadPoets"
+              small
+            />
           </div>
         </el-card>
       </el-col>
@@ -98,7 +112,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import request from '@/api/request'
 
 const poets = ref([])
@@ -107,15 +121,35 @@ const keyword = ref('')
 const selectedDynasty = ref('')
 const loading = ref(false)
 
+// 分页状态：与后端 poet_list 分页参数对齐
+const pagination = reactive({
+  page: 1,
+  page_size: 6,    // 侧栏高度有限，6 条刚好不溢出
+  total: 0,
+  pages: 0,
+})
+
 async function loadPoets() {
   loading.value = true
-  const params = {}
-  if (keyword.value) params.keyword = keyword.value
-  if (selectedDynasty.value) params.dynasty = selectedDynasty.value
+  const params = {
+    page: pagination.page,
+    page_size: pagination.page_size,
+  }
+  if (keyword.value) {
+    params.keyword = keyword.value
+    pagination.page = 1  // 搜索重置到第一页
+  }
+  if (selectedDynasty.value) {
+    params.dynasty = selectedDynasty.value
+    pagination.page = 1
+  }
   try {
     const data = await request.get('/poets/', { params })
-    // 返回 { list, total, page, ... }，取 list
+    // 后端返回 { list, total, page, page_size, pages }
     poets.value = data.list || []
+    pagination.total = data.total || 0
+    pagination.pages = data.pages || 0
+    pagination.page = data.page || 1
   } finally {
     loading.value = false
   }
@@ -204,4 +238,15 @@ onMounted(loadPoets)
 }
 
 .empty-wrap { padding: 16px 0; }
+
+// ---- 诗人侧栏分页（§2.3 tokens，禁止硬编码）----
+.poet-pagination {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid $border-light;
+  display: flex;
+  justify-content: center;
+  // Element Plus small 分页组件默认 margin-top 有点紧
+  :deep(.el-pagination__total) { display: none; }  // 侧栏窄，隐藏 total 文本
+}
 </style>
