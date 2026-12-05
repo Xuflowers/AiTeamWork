@@ -54,7 +54,8 @@ def poet_list(request):
 
     try:
         page_no = int(request.query_params.get('page', 1))
-        page_size = min(int(request.query_params.get('page_size', 10)), 50)
+        # 诗人档案数量通常不大（几百量级），默认给大 page_size 避免前端还要加分页控件
+        page_size = min(int(request.query_params.get('page_size', 1000)), 5000)
     except ValueError:
         return _ok(message='page / page_size 必须是数字', code=400, status_code=status.HTTP_400_BAD_REQUEST)
 

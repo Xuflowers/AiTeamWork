@@ -65,9 +65,9 @@ class PoetListTests(APITestCase):
         resp2 = self.client.get(LIST_URL + "?page_size=2&page=2")
         self.assertEqual(len(resp2.data["data"]["list"]), 1)
 
-    def test_list_page_size_capped_at_50(self):
-        resp = self.client.get(LIST_URL + "?page_size=999")
-        self.assertLessEqual(resp.data["data"]["page_size"], 50)
+    def test_list_page_size_capped_at_5000(self):
+        resp = self.client.get(LIST_URL + "?page_size=99999")
+        self.assertLessEqual(resp.data["data"]["page_size"], 5000)
 
     def test_list_invalid_page_param_returns_400(self):
         resp = self.client.get(LIST_URL + "?page=abc")
