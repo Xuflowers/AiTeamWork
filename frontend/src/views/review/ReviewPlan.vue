@@ -43,7 +43,7 @@
         <el-option label="下次复习时间" value="next_review" />
         <el-option label="错题数降序" value="wrong_count" />
       </el-select>
-      <el-button type="primary" plain @click="goPlay">
+      <el-button type="primary" plain class="start-review-btn" @click="goPlay">
         ▶ 开始复习（{{ stats.due }} 首到期）
       </el-button>
       <el-button type="primary" @click="initDemo">初始化演示数据</el-button>
@@ -204,7 +204,11 @@ onMounted(loadAll)
   background: $sidebar-bg;
   border-radius: $radius-base;
   margin-bottom: 16px;
+  flex-wrap: wrap;         // 空间不够自动换行，不挤按钮
   .sort-select { width: 200px; }
+  .start-review-btn {
+    margin-left: auto;     // 开始复习按钮靠右，不被其他元素挤
+  }
 }
 
 // ---- 表格单元 ----
