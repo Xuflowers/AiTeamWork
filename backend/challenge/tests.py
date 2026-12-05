@@ -691,3 +691,121 @@ class LevelListBestScoreTests(APITestCase):
         self.assertFalse(first["passed"])
         self.assertEqual(first["best_score"], 40)
 
+
+
+class LevelGenerationRobustnessTests(APITestCase):
+    """题库不完整时仍能出题（#39）。
+
+    现实数据的三个缺口：部分诗词无作者、部分正文不足 3 行、部分极短。
+    关卡不应因此整关崩掉——素材不足的题型降级为其他题型，凑满 5 题。
+    """
+
+    def setUp(self):
+        self.user = make_user("tester")
+        self.headers = auth_headers(self.client, "tester")
+
+    def _seed_imperfect_library(self):
+        """造一批「不完美」的诗词：无作者、短正文、长短混杂。"""
+        poets = [
+            Poet.objects.create(name="李白", dynasty="唐"),
+            Poet.objects.create(name="杜甫", dynasty="唐"),
+            Poet.objects.create(name="王维", dynasty="唐"),
+            Poet.objects.create(name="白居易", dynasty="唐"),
+        ]
+        long_lines = "床前明月光\n疑是地上霜\n举头望明月\n低头思故乡"
+        # 20 首完整（有作者、4 行）
+        for index in range(20):
+            Poem.objects.create(
+                poet=poets[index % len(poets)],
+                title=f"完整诗{index}",
+                content=long_lines,
+            )
+        # 10 首无作者（match 题素材不足）
+        for index in range(10):
+            Poem.objects.create(
+                poet=None, title=f"无主诗{index}", content=long_lines,
+            )
+        # 10 首正文过短（arrange 需 3 行，fill 需 4 字）
+        for index in range(10):
+            Poem.objects.create(
+                poet=poets[index % len(poets)],
+                title=f"短诗{index}",
+                content="短句",
+            )
+
+    def _detail(self, level=0):
+        return self.client.get(DETAIL_URL.format(level=level), **self.headers)
+
+    def test_every_level_generates_five_questions_with_imperfect_data(self):
+        """题库含无作者与短正文时，每一关都能出满 5 题。"""
+        self._seed_imperfect_library()
+        total = self.client.get(LEVELS_URL, **self.headers).data["data"]["total"]
+        self.assertGreater(total, 0)
+
+        for level in range(total):
+            resp = self._detail(level)
+            self.assertEqual(
+                resp.status_code, 200,
+                f"第 {level + 1} 关出题失败：{resp.data}",
+            )
+            self.assertEqual(
+                len(resp.data["data"]["questions"]), 5,
+                f"第 {level + 1} 关题数不足",
+            )
+
+    def test_degraded_level_has_unique_types_and_no_duplicate_questions(self):
+        """降级出题时题型不重复、题目不重复。"""
+        self._seed_imperfect_library()
+
+        for level in range(self.client.get(LEVELS_URL, **self.headers).data["data"]["total"]):
+            questions = self._detail(level).data["data"]["questions"]
+            types = [question["type"] for question in questions]
+            self.assertEqual(len(types), len(set(types)), f"第 {level + 1} 关题型重复：{types}")
+
+            ids = [question["question_id"] for question in questions]
+            self.assertEqual(len(ids), len(set(ids)), f"第 {level + 1} 关题目重复：{ids}")
+
+    def test_level_is_still_reproducible_with_imperfect_data(self):
+        """降级逻辑本身是确定性的：同一关两次请求结果一致。"""
+        self._seed_imperfect_library()
+
+        first = [q["question_id"] for q in self._detail(0).data["data"]["questions"]]
+        second = [q["question_id"] for q in self._detail(0).data["data"]["questions"]]
+
+        self.assertEqual(first, second)
+
+    def test_answers_still_hidden_when_degraded(self):
+        """降级出题仍不下发答案与解析。"""
+        self._seed_imperfect_library()
+
+        for question in self._detail(0).data["data"]["questions"]:
+            self.assertNotIn("answer", question)
+            self.assertNotIn("analysis", question)
+
+    def test_submit_still_grades_when_degraded(self):
+        """降级关卡仍可正常提交判分。"""
+        self._seed_imperfect_library()
+
+        questions = self._detail(0).data["data"]["questions"]
+        answers = [
+            {"question_id": question["question_id"], "answer": "__wrong__"}
+            for question in questions
+        ]
+        resp = self.client.post(
+            SUBMIT_URL.format(level=0), {"answers": answers}, format="json", **self.headers,
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["data"]["score"], 0)
+        self.assertEqual(len(resp.data["data"]["details"]), 5)
+
+    def test_only_short_poems_still_starts_with_an_error_not_crash(self):
+        """极端情况：全部诗词正文都不足 3 行，应返回明确错误而非 500。"""
+        poet = Poet.objects.create(name="李白", dynasty="唐")
+        for index in range(10):
+            Poem.objects.create(poet=poet, title=f"短诗{index}", content="短句")
+
+        resp = self._detail(0)
+
+        self.assertIn(resp.status_code, (404,), "素材完全不足时应返回 404 而非 500")
+        self.assertEqual(resp.data["code"], 40401)
