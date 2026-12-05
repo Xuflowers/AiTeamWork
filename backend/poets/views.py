@@ -24,8 +24,12 @@ from .serializers import (
 
 # ---------- 统一响应体 ----------
 
-def _ok(data, message='ok'):
-    return Response({'code': 0, 'message': message, 'data': data})
+def _ok(data=None, message='ok', code=0, status_code=None):
+    """统一响应体"""
+    resp = Response({'code': code, 'message': message, 'data': data})
+    if status_code is not None:
+        resp.status_code = status_code
+    return resp
 
 
 # ---------- 接口实现 ----------
@@ -52,7 +56,7 @@ def poet_list(request):
         page_no = int(request.query_params.get('page', 1))
         page_size = min(int(request.query_params.get('page_size', 10)), 50)
     except ValueError:
-        return _ok(message='page / page_size 必须是数字', code=400), status.HTTP_400_BAD_REQUEST
+        return _ok(message='page / page_size 必须是数字', code=400, status_code=status.HTTP_400_BAD_REQUEST)
 
     pager = Paginator(qs, page_size)
     try:
@@ -78,7 +82,7 @@ def poet_timeline(request, pk):
     """
     poet = Poet.objects.prefetch_related('events').filter(pk=pk).first()
     if not poet:
-        return _ok(message='诗人不存在', code=404), status.HTTP_404_NOT_FOUND
+        return _ok(message='诗人不存在', code=404, status_code=status.HTTP_404_NOT_FOUND)
     ser = PoetTimelineSerializer(poet)
     return _ok(ser.data)
 
