@@ -34,7 +34,7 @@
 
     <!-- 两栏：固定高度，不溢出页面 -->
     <el-row :gutter="16" class="content-row">
-      <!-- 左侧：诗人列表（固定高度 + 翻页）-->
+      <!-- 左侧：诗人列表（固定高度 + 内部滚动）-->
       <el-col :span="8" class="col-fixed">
         <el-card class="side-card">
           <template #header>
@@ -60,18 +60,6 @@
               </div>
               <div v-if="p.bio" class="poet-bio">{{ p.bio.slice(0, 30) }}{{ p.bio.length > 30 ? '…' : '' }}</div>
             </div>
-          </div>
-          <!-- 侧栏翻页（固定底部）-->
-          <div v-if="pagination.pages > 1" class="side-pagination">
-            <el-pagination
-              background
-              layout="prev, pager, next"
-              :page-size="pagination.page_size"
-              :total="pagination.total"
-              v-model:current-page="pagination.page"
-              @current-change="loadPoets"
-              small
-            />
           </div>
         </el-card>
       </el-col>
@@ -127,10 +115,10 @@ const keyword = ref('')
 const selectedDynasty = ref('')
 const loading = ref(false)
 
-// 侧栏分页状态
+// 侧栏状态（全量加载 + 内部滚动，不用分页）
 const pagination = reactive({
   page: 1,
-  page_size: 6,   // 侧栏高度刚好 6 条
+  page_size: 1000,  // 全量加载，侧栏内部滚动
   total: 0,
   pages: 0,
 })
@@ -229,16 +217,10 @@ onMounted(loadPoets)
 // ---- 左侧：侧栏列表 + 固定底部分页 ----
 .poet-list {
   flex: 1;
-  overflow: hidden;  // 超出的列表项由分页解决
+  overflow-y: auto;   // 侧栏内部滚动，同右侧详情卡
+  min-height: 0;
   display: flex;
   flex-direction: column;
-}
-.side-pagination {
-  flex-shrink: 0;
-  padding: 10px 8px;
-  border-top: 1px solid $border-light;
-  display: flex;
-  justify-content: center;
 }
 
 // ---- 右侧：详情滚动区 ----
