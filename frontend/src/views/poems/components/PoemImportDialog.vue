@@ -12,12 +12,15 @@
       :closable="false"
       show-icon
       title="支持 JSON 与 CSV 两种格式"
-      description="必填列：title、content。选填列：poet_name、dynasty、translation、appreciation、tags（多个用 | 分隔）。标题重复的条目会被跳过。"
+      description="必填列：title、content。选填列：poet_id 或 poet_name（二选一，都留空则作者未知）、dynasty（如「唐」「宋」，写「唐朝」也认）、translation、appreciation、tags（多个用 | 分隔）。标题与正文都相同的条目会被跳过。"
       class="import-alert"
     />
 
     <p class="import-hint">
-      示例 CSV 表头：<code>title,poet_name,dynasty,content,translation,appreciation,tags</code>
+      示例 CSV 表头：<code>title,content,poet_name,dynasty,translation,appreciation,tags</code>
+    </p>
+    <p class="import-hint">
+      示例 CSV 行：<code>静夜思,床前明月光疑是地上霜,李白,唐,,,思乡|五言绝句</code>
     </p>
 
     <el-upload

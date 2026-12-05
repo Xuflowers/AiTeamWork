@@ -168,6 +168,27 @@ const activeConditionCount = computed(
 )
 const hasActiveFilter = computed(() => activeConditionCount.value > 0)
 
+/**
+ * 把 axios / 后端错误转成一句中文。
+ * request.js 的拦截器已经把统一错误体的 message 弹成 toast 了，但它 reject 的是
+ * 原始 axios error，err.message 是「Request failed with status code 404」这类英文，
+ * 直接塞进 el-result 的 sub-title 会很突兀。
+ */
+function describeError(err) {
+  const status = err?.response?.status
+  const code = err?.response?.data?.code
+  const serverMessage = err?.response?.data?.message
+  if (serverMessage && /[\u4e00-\u9fa5]/.test(serverMessage)) return serverMessage
+  if (code === 40401) return '这部分内容已经不在了，请刷新后重试'
+  if (status === 401) return '登录状态已失效，请重新登录'
+  if (status === 403) return '当前账号没有查看诗词库的权限'
+  if (status === 404) return '请求的接口不存在，请确认后端已启动并是最新版本'
+  if (status >= 500) return '后端服务异常，请稍后重试'
+  if (err?.code === 'ECONNABORTED') return '请求超时，请检查后端是否已启动'
+  if (!status) return '无法连接后端服务，请确认后端已启动（默认 8000 端口）'
+  return err?.message || '加载失败，请稍后重试'
+}
+
 /* ---------- 取数 ---------- */
 function buildParams() {
   const params = { page: filters.page, size: filters.size }
@@ -196,7 +217,7 @@ async function loadList() {
     syncUrl()
   } catch (err) {
     // 提示条已由 request.js 拦截器弹出，这里只把界面切到错误态，不再重复弹 toast
-    error.value = err?.message || '请检查网络或稍后重试'
+    error.value = describeError(err)
     items.value = []
     total.value = 0
   } finally {
@@ -329,7 +350,7 @@ function afterSaved() {
 async function confirmDelete(row) {
   try {
     await ElMessageBox.confirm(
-      `确定删除《${row.title}》吗？删除后不可恢复，关联的闯关与复习记录会一并清理。`,
+      `确定删除《${row.title}》吗？删除后不可恢复；已生成的复习记录会一并清理。闯关关卡按诗词数量生成，删除后关卡数可能变少。`,
       '删除确认',
       { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
     )
@@ -354,15 +375,40 @@ async function confirmDelete(row) {
 const importVisible = ref(false)
 const importing = ref(false)
 
+/** 导入结果里的标题来自用户上传的文件，拼进 HTML 前必须转义 */
+function escapeHtml(text) {
+  const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+  return String(text).replace(/[&<>"']/g, (ch) => map[ch])
+}
+
 function afterImported(result) {
   const created = result?.created ?? result?.success_count ?? 0
   const skipped = result?.skipped ?? result?.skipped_count ?? 0
   const failed = result?.failed ?? result?.failed_count ?? 0
+  const sameTitle = result?.same_title ?? []
   const lines = [`成功导入 ${created} 首`]
   if (skipped) lines.push(`跳过重复 ${skipped} 首`)
   if (failed) lines.push(`失败 ${failed} 首`)
 
-  ElMessageBox.alert(lines.join('，'), '导入完成', { confirmButtonText: '知道了' }).catch(() => {})
+  // 同名不同正文不算重复（同一诗题下确有不同作品），但要提醒可能录重了
+  let tip = ''
+  if (sameTitle.length) {
+    const names = sameTitle.slice(0, 5).map((t) => `《${escapeHtml(t)}》`).join('、')
+    const more = sameTitle.length > 5 ? ` 等 ${sameTitle.length} 首` : ''
+    tip = `这些标题库里已经存在：${names}${more}，请确认是否录重了。`
+  }
+
+  if (!tip) {
+    ElMessageBox.alert(lines.join('，'), '导入完成', { confirmButtonText: '知道了' }).catch(() => {})
+  } else {
+    // 只有带提醒时才用 HTML，标题已转义
+    ElMessageBox.alert(
+      `<div>${escapeHtml(lines.join('，'))}。<p style="margin:8px 0 0;color:#b88230">${tip}</p></div>`,
+      '导入完成',
+      { confirmButtonText: '知道了', dangerouslyUseHTMLString: true },
+    ).catch(() => {})
+  }
+
   loadList()
   loadPoets()
 }
