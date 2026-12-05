@@ -43,6 +43,9 @@
         <el-option label="下次复习时间" value="next_review" />
         <el-option label="错题数降序" value="wrong_count" />
       </el-select>
+      <el-button type="primary" plain @click="goPlay">
+        ▶ 开始复习（{{ stats.due }} 首到期）
+      </el-button>
       <el-button type="primary" @click="initDemo">初始化演示数据</el-button>
       <el-button @click="loadAll" :loading="loading">刷新</el-button>
     </div>
@@ -92,11 +95,17 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import request from '@/api/request'
 
+const router = useRouter()
+
 const items = ref([])
-const stats = ref({ total: 0, due: 0, mastery_avg: 0, mastery_dist: {} })
+const stats = ref({
+  total: 0, due: 0, mastery_avg: 0,
+  mastery_dist: { '0-30': 0, '31-60': 0, '61-80': 0, '81-100': 0 },
+})
 const onlyDue = ref(false)
 const sort = ref('mastery_asc')
 const loading = ref(false)
@@ -135,12 +144,26 @@ async function loadAll() {
 
 async function initDemo() {
   try {
-    await request.post('/review/init/', { poem_ids: [1, 2, 3, 4, 5] })
+    // 动态取现有诗词 ID，避免硬编码 [1,2,3,4,5] 可能不存在
+    const poemData = await request.get('/poems/', { params: { page_size: 10 } })
+    const ids = (poemData.list || []).map(p => p.id)
+    if (!ids.length) { ElMessage.warning('诗词库为空，请先导入诗词'); return }
+    const n = Math.min(5, ids.length)
+    await request.post('/review/init/', { poem_ids: ids.slice(0, n) })
     await loadAll()
-    ElMessage.success('初始化请求已发送')
+    ElMessage.success(`已初始化 ${n} 首诗词的复习项`)
   } catch (e) {
-    ElMessage.warning('初始化失败，请确认后端已有 poem 数据')
+    ElMessage.warning('初始化失败，请确认诗词库有数据')
   }
+}
+
+function goPlay() {
+  const dueCount = stats.value.due
+  if (dueCount === 0) {
+    ElMessage.info('今天没有到期的复习项 🎉')
+    return
+  }
+  router.push('/review/play')
 }
 
 async function mockAnswer(row, isCorrect) {

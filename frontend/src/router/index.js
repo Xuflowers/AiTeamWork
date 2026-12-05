@@ -25,6 +25,7 @@ const routes = [
 
   // M4 复习（USER）
   { path: '/review', component: () => import('@/views/review/ReviewPlan.vue'), meta: { role: 'USER' } },
+  { path: '/review/play', component: () => import('@/views/review/ReviewPlay.vue'), meta: { role: 'USER' } },
 
   // M6 诗人生平时间线（公开）
   { path: '/poet-timeline', component: () => import('@/views/poet-timeline/PoetTimeline.vue'), meta: { public: true } },
