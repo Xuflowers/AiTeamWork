@@ -1,3 +1,568 @@
-from django.test import TestCase
+"""M3 闯关模式测试。
 
-# Create your tests here.
+接缝（已与用户确认）：HTTP API 边界 —— 只通过 /api/v1/ 下的接口观察外部行为，
+不 mock 数据库、不 mock 服务层，用真实 JWT 令牌鉴权（与 M1 一致）。
+
+覆盖：
+- 票 #24：关卡列表 GET /api/v1/levels
+- 票 #25：出题 GET /api/v1/challenge/{levelIndex}
+- 票 #26：提交判分 POST /api/v1/challenge/{levelIndex}/submit
+  （判分用例仅用 services.build_level 构造**正确答案输入**，断言仍全部落在
+  HTTP 响应与数据库记录上，不直接调用判分函数。）
+"""
+from django.contrib.auth import get_user_model
+from rest_framework.test import APITestCase
+
+from poems.models import Poem
+from poets.models import Poet
+
+from .models import ChallengeRecord
+
+User = get_user_model()
+
+LEVELS_URL = "/api/v1/levels"
+DETAIL_URL = "/api/v1/challenge/{level}"
+SUBMIT_URL = "/api/v1/challenge/{level}/submit"
+LOGIN_URL = "/api/v1/auth/login"
+
+QUESTION_TYPES = {"choice", "judge", "fill", "match", "arrange"}
+
+
+def make_user(username, password="123456"):
+    return User.objects.create_user(username=username, password=password)
+
+
+def auth_headers(client, username, password="123456"):
+    resp = client.post(
+        LOGIN_URL, {"username": username, "password": password}, format="json"
+    )
+    return {"HTTP_AUTHORIZATION": f"Bearer {resp.data['data']['token']}"}
+
+
+def seed_poems(count, poet=None):
+    """造 count 首诗词，正文含 4 句，供闯关出题使用。"""
+    if poet is None:
+        poet = Poet.objects.create(name="李白", dynasty="唐", birth_year=701)
+    for index in range(count):
+        Poem.objects.create(
+            poet=poet,
+            title=f"测试诗{index}",
+            content=f"第一句{index}\n第二句{index}\n第三句{index}\n第四句{index}",
+        )
+
+
+def seed_poems_multi_poet():
+    """多处诗人 + 多首诗词，保证五种题型都能凑出素材。
+
+    匹配题要求 4 首诗词对应不同作者，因此至少需要 4 位诗人。
+    """
+    poets = [
+        Poet.objects.create(name="李白", dynasty="唐", birth_year=701),
+        Poet.objects.create(name="杜甫", dynasty="唐", birth_year=712),
+        Poet.objects.create(name="王维", dynasty="唐", birth_year=701),
+        Poet.objects.create(name="白居易", dynasty="唐", birth_year=772),
+    ]
+    titles = ["静夜思", "春望", "相思", "忆江南", "望庐山瀑布"]
+    lines = [
+        "床前明月光\n疑是地上霜\n举头望明月\n低头思故乡",
+        "国破山河在\n城春草木深\n感时花溅泪\n恨别鸟惊心",
+        "红豆生南国\n春来发几枝\n愿君多采撷\n此物最相思",
+        "江南好\n风景旧曾谙\n日出江花红胜火\n春来江水绿如蓝",
+        "日照香炉生紫烟\n遥看瀑布挂前川\n飞流直下三千尺\n疑是银河落九天",
+    ]
+    for index, (title, content) in enumerate(zip(titles, lines)):
+        Poem.objects.create(
+            poet=poets[index % len(poets)],
+            title=title,
+            content=content,
+        )
+
+
+class LevelListTests(APITestCase):
+    """GET /api/v1/levels —— 动态关卡列表（SPEC §4.2 接口 #9）"""
+
+    def setUp(self):
+        self.user = make_user("tester")
+        self.headers = auth_headers(self.client, "tester")
+
+    def test_level_count_is_poem_total_divided_by_five(self):
+        """11 首诗词 → 2 关（不足 5 首的余数不成关）。"""
+        seed_poems(11)
+
+        resp = self.client.get(LEVELS_URL, **self.headers)
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["code"], 0)
+        self.assertEqual(resp.data["data"]["total"], 2)
+
+    def test_level_list_is_empty_when_poem_library_is_empty(self):
+        """诗词库为空 → 0 关，接口仍正常响应。"""
+        resp = self.client.get(LEVELS_URL, **self.headers)
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["code"], 0)
+        self.assertEqual(resp.data["data"]["total"], 0)
+        self.assertEqual(resp.data["data"]["list"], [])
+
+    def test_level_entry_exposes_full_card_fields(self):
+        """关卡条目含序号、名称、难度、题数、满分。"""
+        seed_poems(5)
+
+        resp = self.client.get(LEVELS_URL, **self.headers)
+        first = resp.data["data"]["list"][0]
+
+        self.assertEqual(first["level_index"], 0)
+        self.assertEqual(first["name"], "第 1 关")
+        self.assertGreaterEqual(first["difficulty"], 1)
+        self.assertLessEqual(first["difficulty"], 5)
+        self.assertEqual(first["question_count"], 5)
+        self.assertEqual(first["max_score"], 100)
+
+    def test_response_carries_pass_score_and_question_count(self):
+        """通关线与每题题数在响应层级给出，而非逐条目重复。"""
+        seed_poems(10)
+
+        resp = self.client.get(LEVELS_URL, **self.headers)
+        data = resp.data["data"]
+
+        self.assertEqual(data["pass_score"], 60)
+        self.assertEqual(data["questions_per_level"], 5)
+        self.assertNotIn("pass_score", data["list"][0])
+
+    def test_unattempted_level_shows_zero_best_score(self):
+        """未作答关卡：最高分 0，attempted 与 passed 均为假。"""
+        seed_poems(5)
+
+        resp = self.client.get(LEVELS_URL, **self.headers)
+        first = resp.data["data"]["list"][0]
+
+        self.assertEqual(first["best_score"], 0)
+        self.assertFalse(first["attempted"])
+        self.assertFalse(first["passed"])
+
+    def test_passed_level_is_flagged(self):
+        """已通关关卡：passed 为真，并带回历史最高分。"""
+        seed_poems(5)
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=80, max_score=100, passed=True,
+        )
+
+        resp = self.client.get(LEVELS_URL, **self.headers)
+        first = resp.data["data"]["list"][0]
+
+        self.assertTrue(first["passed"])
+        self.assertTrue(first["attempted"])
+        self.assertEqual(first["best_score"], 80)
+
+    def test_passed_is_derived_from_score_not_stored_flag(self):
+        """通关状态由「最高分 ≥ 60」推导，不信任库里可能失真的 passed 列。"""
+        seed_poems(5)
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=80, max_score=100, passed=False,
+        )
+
+        resp = self.client.get(LEVELS_URL, **self.headers)
+        first = resp.data["data"]["list"][0]
+
+        self.assertTrue(first["passed"], "分数 80 已达通关线，passed 应为真")
+
+    def test_level_list_requires_authentication(self):
+        """未登录 → 401 与错误码 40101。"""
+        seed_poems(5)
+
+        resp = self.client.get(LEVELS_URL)
+
+        self.assertEqual(resp.status_code, 401)
+        self.assertEqual(resp.data["code"], 40101)
+
+
+class ChallengeDetailTests(APITestCase):
+    """GET /api/v1/challenge/{levelIndex} —— 第 N 关的 5 道随机题（接口 #10）"""
+
+    def setUp(self):
+        self.user = make_user("tester")
+        self.headers = auth_headers(self.client, "tester")
+        seed_poems_multi_poet()
+
+    def _detail(self, level=0):
+        return self.client.get(DETAIL_URL.format(level=level), **self.headers)
+
+    def test_returns_five_questions(self):
+        """每关 5 道题。"""
+        resp = self._detail()
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["code"], 0)
+        self.assertEqual(len(resp.data["data"]["questions"]), 5)
+
+    def test_question_types_are_five_distinct_kinds(self):
+        """5 题题型互不重复，且覆盖全部五种题型。"""
+        resp = self._detail()
+        types = [q["type"] for q in resp.data["data"]["questions"]]
+
+        self.assertEqual(len(types), len(set(types)), f"题型重复：{types}")
+        self.assertEqual(set(types), QUESTION_TYPES)
+
+    def test_question_payload_fields(self):
+        """每题含题目标识、题型、中文题型标签、题干。"""
+        resp = self._detail()
+
+        for question in resp.data["data"]["questions"]:
+            self.assertTrue(question["question_id"])
+            self.assertIn(question["type"], QUESTION_TYPES)
+            self.assertTrue(question["type_label"])
+            self.assertTrue(question["stem"])
+
+    def test_answers_and_analysis_are_not_leaked(self):
+        """出题响应不得包含答案与解析，防止查看网络响应作弊。"""
+        resp = self._detail()
+
+        for question in resp.data["data"]["questions"]:
+            self.assertNotIn("answer", question)
+            self.assertNotIn("analysis", question)
+
+    def test_level_is_reproducible(self):
+        """同一关连续两次请求，题目标识与顺序完全一致。"""
+        first = self._detail()
+        second = self._detail()
+
+        ids_first = [q["question_id"] for q in first.data["data"]["questions"]]
+        ids_second = [q["question_id"] for q in second.data["data"]["questions"]]
+        self.assertEqual(ids_first, ids_second)
+
+    def test_level_carries_meta_fields(self):
+        """关卡详情带回序号、名称、难度、满分、通关线、每题分值、最高分与通关状态。"""
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=60, max_score=100, passed=True,
+        )
+
+        data = self._detail().data["data"]
+
+        self.assertEqual(data["level_index"], 0)
+        self.assertEqual(data["name"], "第 1 关")
+        self.assertGreaterEqual(data["difficulty"], 1)
+        self.assertEqual(data["max_score"], 100)
+        self.assertEqual(data["pass_score"], 60)
+        self.assertEqual(data["points_per_question"], 20)
+        self.assertEqual(data["best_score"], 60)
+        self.assertTrue(data["passed"])
+
+    def test_out_of_range_level_returns_40401(self):
+        """关卡序号越界 → 404 与错误码 40401。"""
+        resp = self._detail(level=99)
+
+        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.data["code"], 40401)
+
+    def test_requires_authentication(self):
+        """未登录 → 401 与错误码 40101。"""
+        resp = self.client.get(DETAIL_URL.format(level=0))
+
+        self.assertEqual(resp.status_code, 401)
+        self.assertEqual(resp.data["code"], 40101)
+
+
+class ChallengeSubmitTests(APITestCase):
+    """POST /api/v1/challenge/{levelIndex}/submit —— 提交判分（接口 #11）
+
+    答案由服务端按同一随机种子重建题目后判定，客户端只回传题目标识与作答。
+    """
+
+    def setUp(self):
+        self.user = make_user("tester")
+        self.headers = auth_headers(self.client, "tester")
+        seed_poems_multi_poet()
+
+    def _detail(self):
+        return self.client.get(DETAIL_URL.format(level=0), **self.headers)
+
+    def _answers_all_correct(self):
+        """借服务层重建题目，构造全对作答。"""
+        from . import services
+
+        questions, error = services.build_level(0)
+        self.assertIsNone(error)
+        return [
+            {"question_id": question["question_id"], "answer": question["answer"]}
+            for question in questions
+        ]
+
+    def _submit(self, answers, level=0):
+        url = SUBMIT_URL.format(level=level)
+        return self.client.post(url, {"answers": answers}, format="json", **self.headers)
+
+    def test_all_correct_scores_full_marks_and_passes(self):
+        """全对 → 100 分，通关。"""
+        resp = self._submit(self._answers_all_correct())
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["code"], 0)
+        data = resp.data["data"]
+        self.assertEqual(data["score"], 100)
+        self.assertEqual(data["max_score"], 100)
+        self.assertEqual(data["pass_score"], 60)
+        self.assertTrue(data["passed"])
+        self.assertEqual(data["correct_count"], 5)
+
+    def test_all_wrong_scores_zero_and_fails(self):
+        """全错 → 0 分，不通关。"""
+        questions = self._detail().data["data"]["questions"]
+        answers = [
+            {"question_id": question["question_id"], "answer": "__definitely_wrong__"}
+            for question in questions
+        ]
+
+        data = self._submit(answers).data["data"]
+
+        self.assertEqual(data["score"], 0)
+        self.assertFalse(data["passed"])
+        self.assertEqual(data["correct_count"], 0)
+
+    def test_exactly_sixty_points_passes(self):
+        """答对 3 题恰好 60 分 → 通关（边界）。"""
+        correct = self._answers_all_correct()
+        questions = self._detail().data["data"]["questions"]
+
+        answers = []
+        for index, question in enumerate(questions):
+            if index < 3:
+                answers.append({
+                    "question_id": question["question_id"],
+                    "answer": correct[index]["answer"],
+                })
+            else:
+                answers.append({
+                    "question_id": question["question_id"],
+                    "answer": "__wrong__",
+                })
+
+        data = self._submit(answers).data["data"]
+
+        self.assertEqual(data["score"], 60)
+        self.assertTrue(data["passed"], "60 分应判定通关")
+
+    def test_two_correct_scores_forty_and_does_not_pass(self):
+        """答对 2 题得 40 分，低于通关线，不通关。"""
+        correct = self._answers_all_correct()
+        questions = self._detail().data["data"]["questions"]
+
+        answers = []
+        for index, question in enumerate(questions):
+            if index < 2:
+                answers.append({
+                    "question_id": question["question_id"],
+                    "answer": correct[index]["answer"],
+                })
+            else:
+                answers.append({
+                    "question_id": question["question_id"],
+                    "answer": "__wrong__",
+                })
+
+        data = self._submit(answers).data["data"]
+
+        self.assertEqual(data["score"], 40)
+        self.assertFalse(data["passed"])
+
+    def test_response_carries_per_question_details(self):
+        """逐题明细含题目标识、题型、题干、我的答案、正确答案、对错、解析、得分。"""
+        data = self._submit(self._answers_all_correct()).data["data"]
+
+        self.assertEqual(len(data["details"]), 5)
+        for detail in data["details"]:
+            self.assertTrue(detail["question_id"])
+            self.assertIn(detail["type"], QUESTION_TYPES)
+            self.assertTrue(detail["stem"])
+            self.assertIn("your_answer", detail)
+            self.assertIsNotNone(detail["correct_answer"])
+            self.assertTrue(detail["correct"])
+            self.assertTrue(detail["analysis"])
+            self.assertEqual(detail["points"], 20)
+
+    def test_wrong_answer_exposes_correct_answer_and_analysis(self):
+        """答错的题必须同时返回正确答案与解析，二者都不为空。"""
+        questions = self._detail().data["data"]["questions"]
+        answers = [
+            {"question_id": question["question_id"], "answer": "__wrong__"}
+            for question in questions
+        ]
+
+        details = self._submit(answers).data["data"]["details"]
+
+        for detail in details:
+            self.assertFalse(detail["correct"])
+            self.assertTrue(detail["correct_answer"])
+            self.assertTrue(detail["analysis"])
+            self.assertEqual(detail["points"], 0)
+
+    def test_only_best_score_is_kept(self):
+        """先得满分再答 20 分，记录仍是满分，「最高分被更新」为假。"""
+        self._submit(self._answers_all_correct())
+
+        correct = self._answers_all_correct()
+        questions = self._detail().data["data"]["questions"]
+        worse = [
+            {
+                "question_id": question["question_id"],
+                "answer": correct[index]["answer"] if index == 0 else "__wrong__",
+            }
+            for index, question in enumerate(questions)
+        ]
+        data = self._submit(worse).data["data"]
+
+        self.assertEqual(data["score"], 20)
+        self.assertEqual(data["best_score"], 100)
+        self.assertFalse(data["best_updated"])
+
+        record = ChallengeRecord.objects.get(user_id=self.user.pk, level_index=0)
+        self.assertEqual(record.score, 100)
+        self.assertTrue(record.passed)
+
+    def test_better_score_overwrites_record(self):
+        """先得 20 分再得满分，记录更新为满分，「最高分被更新」为真。"""
+        correct = self._answers_all_correct()
+        questions = self._detail().data["data"]["questions"]
+        worse = [
+            {
+                "question_id": question["question_id"],
+                "answer": correct[index]["answer"] if index == 0 else "__wrong__",
+            }
+            for index, question in enumerate(questions)
+        ]
+        self._submit(worse)
+
+        data = self._submit(correct).data["data"]
+
+        self.assertTrue(data["best_updated"])
+        self.assertEqual(data["best_score"], 100)
+
+        record = ChallengeRecord.objects.get(user_id=self.user.pk, level_index=0)
+        self.assertEqual(record.score, 100)
+        self.assertTrue(record.passed)
+
+    def test_equal_score_does_not_overwrite(self):
+        """新成绩等于历史最高分时不覆盖记录，best_updated 为假（SPEC「低于或等于」）。"""
+        full = self._answers_all_correct()
+        self._submit(full)
+
+        data = self._submit(full).data["data"]
+
+        self.assertEqual(data["score"], 100)
+        self.assertEqual(data["best_score"], 100)
+        self.assertFalse(data["best_updated"], "等于最高分不应标记为更新")
+
+    def test_first_attempt_creates_record(self):
+        """首次通关创建记录，「最高分被更新」为真。"""
+        self._submit(self._answers_all_correct())
+
+        record = ChallengeRecord.objects.get(user_id=self.user.pk, level_index=0)
+        self.assertEqual(record.score, 100)
+        self.assertEqual(record.max_score, 100)
+        self.assertTrue(record.passed)
+
+    def test_empty_answers_returns_40001(self):
+        """作答列表为空 → 400 与 40001。"""
+        resp = self._submit([])
+
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.data["code"], 40001)
+
+    def test_missing_question_id_returns_40001(self):
+        """某项缺少题目标识 → 400 与 40001。"""
+        resp = self._submit([{"answer": "A"}])
+
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.data["code"], 40001)
+
+    def test_missing_answer_returns_40001(self):
+        """某项缺少作答 → 400 与 40001。"""
+        questions = self._detail().data["data"]["questions"]
+        resp = self._submit([{"question_id": questions[0]["question_id"]}])
+
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.data["code"], 40001)
+
+    def test_out_of_range_level_returns_40401(self):
+        """关卡越界 → 404 与 40401。"""
+        resp = self._submit([], level=99)
+
+        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.data["code"], 40401)
+
+    def test_requires_authentication(self):
+        """未登录 → 401 与 40101。"""
+        resp = self.client.post(
+            SUBMIT_URL.format(level=0), {"answers": []}, format="json",
+        )
+
+        self.assertEqual(resp.status_code, 401)
+        self.assertEqual(resp.data["code"], 40101)
+
+    def test_fill_answer_tolerates_punctuation_and_spaces(self):
+        """填空题答案带中英文标点或多余空白仍判对。"""
+        from . import services
+
+        questions, _ = services.build_level(0)
+        fill = next(q for q in questions if q["type"] == "fill")
+        correct = fill["answer"]
+        messy = "  " + "，".join(correct) + "。 "
+
+        answers = [
+            {
+                "question_id": question["question_id"],
+                "answer": messy if question["type"] == "fill" else question["answer"],
+            }
+            for question in questions
+        ]
+
+        data = self._submit(answers).data["data"]
+        detail = next(d for d in data["details"] if d["type"] == "fill")
+
+        self.assertTrue(detail["correct"], f"标点容错失败：{messy!r} vs {correct!r}")
+
+    def test_arrange_answer_tolerates_punctuation_and_spaces(self):
+        """排序题答案带空白与标点仍判对。"""
+        from . import services
+
+        questions, _ = services.build_level(0)
+        arrange = next(q for q in questions if q["type"] == "arrange")
+        messy = ["  " + line + "，" for line in arrange["answer"]]
+
+        answers = [
+            {
+                "question_id": question["question_id"],
+                "answer": messy if question["type"] == "arrange" else question["answer"],
+            }
+            for question in questions
+        ]
+
+        data = self._submit(answers).data["data"]
+        detail = next(d for d in details_of(data) if d["type"] == "arrange")
+
+        self.assertTrue(detail["correct"])
+
+    def test_choice_answer_ignores_case_and_spaces(self):
+        """选择题答案忽略大小写与首尾空白。"""
+        from . import services
+
+        questions, _ = services.build_level(0)
+        choice = next(q for q in questions if q["type"] == "choice")
+
+        answers = [
+            {
+                "question_id": question["question_id"],
+                "answer": (" " + question["answer"].lower() + " ")
+                if question["type"] == "choice" else question["answer"],
+            }
+            for question in questions
+        ]
+
+        data = self._submit(answers).data["data"]
+        detail = next(d for d in data["details"] if d["type"] == "choice")
+
+        self.assertTrue(detail["correct"])
+
+
+def details_of(data):
+    """测试辅助：取响应中的逐题明细。"""
+    return data["details"]
