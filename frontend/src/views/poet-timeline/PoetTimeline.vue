@@ -61,18 +61,8 @@
               <div v-if="p.bio" class="poet-bio">{{ p.bio.slice(0, 30) }}{{ p.bio.length > 30 ? '…' : '' }}</div>
             </div>
           </div>
-          <!-- 侧栏翻页（固定底部）-->
-          <div v-if="pagination.pages > 1" class="side-pagination">
-            <el-pagination
-              background
-              layout="prev, pager, next"
-              :page-size="pagination.page_size"
-              :total="pagination.total"
-              v-model:current-page="pagination.page"
-              @current-change="loadPoets"
-              small
-            />
-          </div>
+          <!-- 无分页控件：和右侧详情卡一样，侧栏内部滚动 -->
+
         </el-card>
       </el-col>
 
@@ -127,33 +117,25 @@ const keyword = ref('')
 const selectedDynasty = ref('')
 const loading = ref(false)
 
-// 侧栏分页状态
+// 侧栏全量加载（一次性拉所有诗人，侧栏内部滚动）
 const pagination = reactive({
   page: 1,
-  page_size: 6,   // 侧栏高度刚好 6 条
+  page_size: 1000,  // 足够大，一次拉全量
   total: 0,
-  pages: 0,
 })
 
 async function loadPoets() {
   loading.value = true
   const params = {
-    page: pagination.page,
+    page: 1,          // 永远第 1 页
     page_size: pagination.page_size,
   }
-  if (keyword.value) {
-    params.keyword = keyword.value
-    pagination.page = 1
-  }
-  if (selectedDynasty.value) {
-    params.dynasty = selectedDynasty.value
-    pagination.page = 1
-  }
+  if (keyword.value) params.keyword = keyword.value
+  if (selectedDynasty.value) params.dynasty = selectedDynasty.value
   try {
     const data = await request.get('/poets/', { params })
     poets.value = data.list || []
     pagination.total = data.total || 0
-    pagination.pages = data.pages || 0
   } finally {
     loading.value = false
   }
@@ -226,19 +208,13 @@ onMounted(loadPoets)
   }
 }
 
-// ---- 左侧：侧栏列表 + 固定底部分页 ----
+// ---- 左侧：侧栏内部滚动（和右侧详情卡一致）----
 .poet-list {
   flex: 1;
-  overflow: hidden;  // 超出的列表项由分页解决
+  min-height: 0;
+  overflow-y: auto;   // 超出部分侧栏内部滚动
   display: flex;
   flex-direction: column;
-}
-.side-pagination {
-  flex-shrink: 0;
-  padding: 10px 8px;
-  border-top: 1px solid $border-light;
-  display: flex;
-  justify-content: center;
 }
 
 // ---- 右侧：详情滚动区 ----
