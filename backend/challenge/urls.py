@@ -9,7 +9,7 @@ from .views import challenge_detail, challenge_records, challenge_submit, level_
 
 urlpatterns = [
     path('levels', level_list, name='challenge-level-list'),
-    # records 必须排在 <int:level_index> 之前，否则会被后者吞掉
+    # 静态段放在参数段之前，便于阅读；<int:...> 本身也不会匹配 "records"
     path('challenge/records', challenge_records, name='challenge-records'),
     path(
         'challenge/<int:level_index>/submit',

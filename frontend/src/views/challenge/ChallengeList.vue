@@ -8,11 +8,14 @@
 <template>
   <div class="page">
     <header class="page-header">
-      <h2>🎯 闯关模式</h2>
-      <p class="subtitle">
-        每关 {{ meta.questions_per_level }} 题，{{ meta.pass_score }} 分即可通关
-      </p>
-      <div v-if="summary.total > 0" class="summary-bar">
+      <div class="header-main">
+        <h2>🎯 闯关模式</h2>
+        <p class="subtitle">
+          每关 {{ meta.questions_per_level }} 题，{{ meta.pass_score }} 分即可通关
+        </p>
+      </div>
+      <el-button link type="primary" @click="goRecords">查看成绩明细 →</el-button>
+      <div class="summary-bar">
         <span class="summary-item">已挑战 <strong>{{ summary.total }}</strong> 关</span>
         <span class="summary-item">
           已通关 <strong class="text-ok">{{ summary.passed_count }}</strong> 关
@@ -116,6 +119,10 @@ onMounted(load)
 function enterLevel(level) {
   router.push(`/challenge/${level.level_index}`)
 }
+
+function goRecords() {
+  router.push('/challenge/records')
+}
 </script>
 
 <style lang="scss" scoped>
@@ -126,7 +133,17 @@ function enterLevel(level) {
 }
 
 .page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: $spacing-sm;
   margin-bottom: $spacing-lg;
+
+  .header-main {
+    flex: 1;
+    min-width: 0;
+  }
 
   h2 {
     font-family: $font-song;
@@ -136,11 +153,12 @@ function enterLevel(level) {
 
   .subtitle {
     color: $text-secondary;
-    font-size: 13px;
+    font-size: 14px;
     margin: 0;
   }
 
   .summary-bar {
+    flex-basis: 100%;
     display: flex;
     flex-wrap: wrap;
     gap: $spacing-lg;
@@ -150,12 +168,13 @@ function enterLevel(level) {
     border-radius: $radius-base;
 
     .summary-item {
-      font-size: 13px;
+      font-size: 14px;
       color: $text-secondary;
 
       strong {
         font-family: $font-song;
-        font-size: 15px;
+        font-size: 24px;
+        font-weight: 700;
         color: $text-primary;
       }
 

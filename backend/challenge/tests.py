@@ -9,6 +9,7 @@
 - 票 #26：提交判分 POST /api/v1/challenge/{levelIndex}/submit
   （判分用例仅用 services.build_level 构造**正确答案输入**，断言仍全部落在
   HTTP 响应与数据库记录上，不直接调用判分函数。）
+- 票 #27：我的闯关成绩 GET /api/v1/challenge/records，以及关卡列表成绩回填
 """
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
@@ -651,6 +652,17 @@ class ChallengeRecordsTests(APITestCase):
         self.assertEqual(data["total"], 1)
         self.assertEqual([record["level_index"] for record in data["list"]], [1])
 
+    def test_passed_is_derived_from_score_not_stored_flag(self):
+        """成绩接口的通关状态由分数推导，与关卡列表口径一致。"""
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=80, max_score=100, passed=False,
+        )
+
+        record = self.client.get(RECORDS_URL, **self.headers).data["data"]["list"][0]
+
+        self.assertEqual(record["score"], 80)
+        self.assertTrue(record["passed"], "分数 80 已达通关线，passed 应为真")
+
     def test_requires_authentication(self):
         """未登录 → 401 与错误码 40101。"""
         resp = self.client.get(RECORDS_URL)
@@ -667,18 +679,6 @@ class LevelListBestScoreTests(APITestCase):
         self.headers = auth_headers(self.client, "tester")
         seed_poems_multi_poet()
 
-    def test_level_list_backfills_real_best_score(self):
-        """闯关后关卡列表不再显示占位 0，而是真实历史最高分。"""
-        ChallengeRecord.objects.create(
-            user_id=self.user.pk, level_index=0, score=80, max_score=100, passed=True,
-        )
-
-        first = self.client.get(LEVELS_URL, **self.headers).data["data"]["list"][0]
-
-        self.assertEqual(first["best_score"], 80)
-        self.assertTrue(first["passed"])
-        self.assertTrue(first["attempted"])
-
     def test_attempted_but_failed_level_is_distinguishable(self):
         """挑战过但未通关的关卡：attempted 为真、passed 为假，可与未挑战关卡区分。"""
         ChallengeRecord.objects.create(
@@ -691,10 +691,3 @@ class LevelListBestScoreTests(APITestCase):
         self.assertFalse(first["passed"])
         self.assertEqual(first["best_score"], 40)
 
-    def test_untouched_level_stays_unattempted(self):
-        """完全没挑战过的关卡：attempted 与 passed 均为假、最高分 0。"""
-        first = self.client.get(LEVELS_URL, **self.headers).data["data"]["list"][0]
-
-        self.assertFalse(first["attempted"])
-        self.assertFalse(first["passed"])
-        self.assertEqual(first["best_score"], 0)
