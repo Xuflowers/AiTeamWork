@@ -112,7 +112,7 @@ async function logout() {
 
 :deep(.el-main) {
   height: 100%;
-  overflow: hidden;        // 内容区禁页面滚，子页面自己控制内部滚
+  overflow-y: auto;       // 默认允许页面滚，需要禁滚的页面自己设 overflow:hidden
   padding: 12px 16px;
   background-color: transparent;
 }
