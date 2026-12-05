@@ -75,3 +75,162 @@ class LevelListSerializer(serializers.Serializer):
         })
         serializer.is_valid(raise_exception=True)
         return serializer.data
+
+class QuestionSerializer(serializers.Serializer):
+    """单道题（出题响应的 data.questions 元素，不含答案与解析）"""
+
+    question_id = serializers.CharField(help_text='题目标识，提交判分时回传')
+    type = serializers.ChoiceField(
+        choices=services.QUESTION_TYPES, help_text='题型',
+    )
+    type_label = serializers.CharField(max_length=10, help_text='题型中文标签')
+    stem = serializers.CharField(help_text='题干')
+    options = serializers.JSONField(
+        allow_null=True, required=False, help_text='选项或辅助载荷，因题型而异',
+    )
+    payload = serializers.JSONField(
+        required=False, help_text='供前端渲染的附加信息',
+    )
+
+    @classmethod
+    def build(cls, question: dict):
+        serializer = cls(data=question)
+        serializer.is_valid(raise_exception=True)
+        return serializer.data
+
+
+class ChallengeDetailSerializer(serializers.Serializer):
+    """关卡详情响应体 data"""
+
+    level_index = serializers.IntegerField(min_value=0)
+    name = serializers.CharField(max_length=50)
+    difficulty = serializers.IntegerField(min_value=1, max_value=services.MAX_DIFFICULTY)
+    questions = QuestionSerializer(many=True)
+    max_score = serializers.IntegerField(min_value=1)
+    pass_score = serializers.IntegerField(min_value=1)
+    points_per_question = serializers.IntegerField(min_value=1)
+    best_score = serializers.IntegerField(min_value=0)
+    passed = serializers.BooleanField()
+
+    @classmethod
+    def build(cls, level_index: int, questions, record=None):
+        best_score = record.score if record else 0
+        serializer = cls(data={
+            'level_index': level_index,
+            'name': f'第 {level_index + 1} 关',
+            'difficulty': services.difficulty_stars(level_index),
+            'questions': questions,
+            'max_score': services.MAX_SCORE,
+            'pass_score': services.PASS_SCORE,
+            'points_per_question': services.POINTS_PER_QUESTION,
+            'best_score': best_score,
+            'passed': best_score >= services.PASS_SCORE,
+        })
+        serializer.is_valid(raise_exception=True)
+        return serializer.data
+
+
+class SubmitAnswerSerializer(serializers.Serializer):
+    """单条作答：题目标识 + 用户答案"""
+
+    question_id = serializers.CharField(help_text='题目标识，由出题接口下发')
+    answer = serializers.JSONField(help_text='用户作答，格式因题型而异')
+
+
+class SubmitSerializer(serializers.Serializer):
+    """POST /api/v1/challenge/{levelIndex}/submit 请求体"""
+
+    answers = SubmitAnswerSerializer(many=True, allow_empty=False)
+
+    @classmethod
+    def build(cls, payload):
+        serializer = cls(data=payload)
+        serializer.is_valid(raise_exception=True)
+        return serializer.validated_data
+
+
+class GradedDetailSerializer(serializers.Serializer):
+    """逐题判分明细"""
+
+    question_id = serializers.CharField()
+    type = serializers.ChoiceField(choices=services.QUESTION_TYPES)
+    type_label = serializers.CharField(max_length=10)
+    stem = serializers.CharField()
+    your_answer = serializers.JSONField(allow_null=True)
+    correct_answer = serializers.JSONField()
+    correct = serializers.BooleanField()
+    analysis = serializers.CharField()
+    points = serializers.IntegerField(min_value=0)
+
+
+class GradedResultSerializer(serializers.Serializer):
+    """提交判分的响应体 data"""
+
+    level_index = serializers.IntegerField(min_value=0)
+    score = serializers.IntegerField(min_value=0)
+    max_score = serializers.IntegerField(min_value=1)
+    pass_score = serializers.IntegerField(min_value=1)
+    passed = serializers.BooleanField()
+    correct_count = serializers.IntegerField(min_value=0)
+    best_score = serializers.IntegerField(min_value=0)
+    best_updated = serializers.BooleanField()
+    details = GradedDetailSerializer(many=True)
+
+    @classmethod
+    def build(cls, level_index: int, graded: dict, best_score: int, best_updated: bool):
+        serializer = cls(data={
+            'level_index': level_index,
+            'score': graded['score'],
+            'max_score': graded['max_score'],
+            'pass_score': graded['pass_score'],
+            'passed': graded['passed'],
+            'correct_count': graded['correct_count'],
+            'best_score': best_score,
+            'best_updated': best_updated,
+            'details': graded['details'],
+        })
+        serializer.is_valid(raise_exception=True)
+        return serializer.data
+
+
+class ChallengeRecordSerializer(serializers.Serializer):
+    """单条闯关成绩记录"""
+
+    level_index = serializers.IntegerField(min_value=0)
+    score = serializers.IntegerField(min_value=0)
+    max_score = serializers.IntegerField(min_value=1)
+    passed = serializers.BooleanField()
+    created_at = serializers.DateTimeField()
+    updated_at = serializers.DateTimeField()
+
+
+class RecordsListSerializer(serializers.Serializer):
+    """GET /api/v1/challenge/records 响应体 data"""
+
+    list = ChallengeRecordSerializer(many=True)
+    total = serializers.IntegerField(min_value=0)
+    passed_count = serializers.IntegerField(min_value=0)
+    best_score = serializers.IntegerField(min_value=0)
+
+    @classmethod
+    def build(cls, records):
+        items = [
+            {
+                'level_index': record.level_index,
+                'score': record.score,
+                'max_score': record.max_score,
+                # 通关状态由分数推导，与关卡列表保持同一口径
+                'passed': record.score >= services.PASS_SCORE,
+                'created_at': record.created_at,
+                'updated_at': record.updated_at,
+            }
+            for record in records
+        ]
+        serializer = cls(data={
+            'list': items,
+            'total': len(items),
+            'passed_count': sum(1 for item in items if item['passed']),
+            'best_score': max((item['score'] for item in items), default=0),
+        })
+        serializer.is_valid(raise_exception=True)
+        return serializer.data
