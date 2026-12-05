@@ -20,3 +20,8 @@ export function fetchLevel(levelIndex) {
 export function submitLevel(levelIndex, answers) {
   return request.post(`/challenge/${levelIndex}/submit`, { answers })
 }
+
+/** #12 我的闯关成绩（记录数组 + 汇总） */
+export function fetchRecords() {
+  return request.get('/challenge/records')
+}
