@@ -204,35 +204,92 @@ BUILDERS = {
 }
 
 
-def build_level(level_index: int):
-    """生成第 N 关的 5 道题（五种题型各一）。
+def _candidate_poems(level_index: int, pool):
+    """按关卡种子打乱后的候选诗词池（供题型降级时依次尝试）。"""
+    picker = random.Random(f'level-{level_index}')
+    shuffled = pool[:]
+    picker.shuffle(shuffled)
+    return shuffled
 
-    返回 ``(questions, error)``；关卡越界或素材不足时 questions 为 None。
+
+def _attempt(poem, question_type, level_index, pool):
+    """尝试为某首诗生成某题型；素材不足返回 None。"""
+    question = BUILDERS[question_type](
+        poem, random.Random(f'{level_index}|{poem.pk}|{question_type}'), pool,
+    )
+    if question is None:
+        return None
+    question['question_id'] = question_id(poem.pk, question_type)
+    question['type'] = question_type
+    question['type_label'] = TYPE_LABELS[question_type]
+    return question
+
+
+def build_level(level_index: int):
+    """生成第 N 关的 5 道题。
+
+    优先让五种题型各出现一次。题库不完整时（诗词缺作者、正文过短等），
+    某题型可能凑不出素材，此时**降级**：先换别的诗词试同题型，仍不行就用
+    其他可用题型补位，最后才允许同题型在不同诗词上重复，务必凑满 5 题，
+    不因题库不完整而整关崩掉（#39）。
+
+    返回 `(questions, error)`；关卡越界、或素材少到出不满 5 题时 questions 为 None。
     """
     pool = list(Poem.objects.select_related('poet').order_by('pk'))
     if level_index < 0 or level_index >= total_levels():
         return None, f'关卡不存在：共 {total_levels()} 关'
 
     picker = random.Random(f'level-{level_index}')
-    chosen = pool[:]
-    picker.shuffle(chosen)
-    chosen = chosen[:QUESTIONS_PER_LEVEL]
+    preferred_types = QUESTION_TYPES[:]
+    picker.shuffle(preferred_types)
 
-    types = QUESTION_TYPES[:]
-    picker.shuffle(types)
-
+    candidates = _candidate_poems(level_index, pool)
     questions = []
-    for poem, question_type in zip(chosen, types):
-        rng = random.Random(f'{level_index}|{poem.pk}|{question_type}')
-        question = BUILDERS[question_type](poem, rng, pool)
-        if question is None:
-            # 该题型素材不足，整关无法凑齐五种题型
-            return None, '题库数据不足，无法生成完整关卡（需要更多含正文的诗词与作者）'
+    used_poem_ids = set()
 
-        question['question_id'] = question_id(poem.pk, question_type)
-        question['type'] = question_type
-        question['type_label'] = TYPE_LABELS[question_type]
+    def take(poem, question_type):
+        question = _attempt(poem, question_type, level_index, pool)
+        if question is None:
+            return False
         questions.append(question)
+        used_poem_ids.add(poem.pk)
+        return True
+
+    # 第一轮：五种题型各取一道，每题用不同的诗词
+    for question_type in preferred_types:
+        if len(questions) >= QUESTIONS_PER_LEVEL:
+            break
+        for poem in candidates:
+            if poem.pk not in used_poem_ids and take(poem, question_type):
+                break
+
+    # 第二轮：用尚未出现的题型补位（题型不重复，题目不重复）
+    if len(questions) < QUESTIONS_PER_LEVEL:
+        used_types = {question['type'] for question in questions}
+        spare_types = [t for t in QUESTION_TYPES if t not in used_types]
+        for question_type in spare_types:
+            if len(questions) >= QUESTIONS_PER_LEVEL:
+                break
+            for poem in candidates:
+                if poem.pk not in used_poem_ids and take(poem, question_type):
+                    break
+
+    # 第三轮：题型也不得不重复时，同题型换不同诗词再出
+    if len(questions) < QUESTIONS_PER_LEVEL:
+        for question_type in QUESTION_TYPES:
+            if len(questions) >= QUESTIONS_PER_LEVEL:
+                break
+            for poem in candidates:
+                if len(questions) >= QUESTIONS_PER_LEVEL:
+                    break
+                if poem.pk not in used_poem_ids and take(poem, question_type):
+                    break
+
+    if len(questions) < QUESTIONS_PER_LEVEL:
+        return None, (
+            '题库数据不足：仅能出 %d 题，需要 %d 题'
+            % (len(questions), QUESTIONS_PER_LEVEL)
+        )
 
     return questions, None
 
