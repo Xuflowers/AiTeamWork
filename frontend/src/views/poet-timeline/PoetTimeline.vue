@@ -178,8 +178,29 @@ onMounted(loadPoets)
 }
 .content-row { margin-top: 0; }
 
-// ---- 诗人卡（§5.6 简化版 — 无 hover 上浮）----
-.poet-list { display: flex; flex-direction: column; }
+// ---- 左侧诗人卡片：固定高度 + 内部滚动 ----
+// 侧栏高度 = 视口高度 - 顶部导航 - 筛选条 - 页面 padding
+// 让分页控件固定底部，列表区域 flex:1 滚动，页面整体不溢出
+:deep(.el-card) {
+  height: calc(100vh - 180px);
+  display: flex;
+  flex-direction: column;
+  .el-card__body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+  }
+}
+
+// ---- 诗人列表：flex:1 + 内部滚动 ----
+.poet-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
 .poet-card {
   cursor: pointer;
   padding: 10px 12px;
@@ -237,16 +258,22 @@ onMounted(loadPoets)
   .ev-desc { font-size: 12px; color: $text-secondary; line-height: 1.7; }
 }
 
-.empty-wrap { padding: 16px 0; }
+// ---- 空状态：居中占位 ----
+.empty-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
-// ---- 诗人侧栏分页（§2.3 tokens，禁止硬编码）----
+// ---- 诗人侧栏分页（§2.3 tokens）----
 .poet-pagination {
-  margin-top: 12px;
-  padding-top: 10px;
+  flex-shrink: 0;  // 固定底部，不被 flex 列表挤压
+  margin-top: 0;
+  padding: 10px 12px;
   border-top: 1px solid $border-light;
   display: flex;
   justify-content: center;
-  // Element Plus small 分页组件默认 margin-top 有点紧
-  :deep(.el-pagination__total) { display: none; }  // 侧栏窄，隐藏 total 文本
+  :deep(.el-pagination__total) { display: none; }
 }
 </style>
