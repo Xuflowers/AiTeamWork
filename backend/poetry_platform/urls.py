@@ -16,4 +16,5 @@ urlpatterns = [
     path('api/v1/', include('challenge.urls')),  # M3 闯关
     path('api/v1/', include('review.urls')),     # M4 复习
     path('api/v1/', include('poets.urls')),      # M6 诗人生平时间线
+    path('api/v1/', include('favorites.urls')),  # 收藏 #17 #18
 ]

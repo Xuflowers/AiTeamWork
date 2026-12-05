@@ -113,7 +113,9 @@ async function loadPoets() {
   if (keyword.value) params.keyword = keyword.value
   if (selectedDynasty.value) params.dynasty = selectedDynasty.value
   try {
-    poets.value = await request.get('/poets/', { params })
+    const data = await request.get('/poets/', { params })
+    // 返回 { list, total, page, ... }，取 list
+    poets.value = data.list || []
   } finally {
     loading.value = false
   }
