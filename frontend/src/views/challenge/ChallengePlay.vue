@@ -432,15 +432,19 @@ onMounted(load)
 }
 
 // ---- 题卡（§6.4 考试状态不加 hover 上浮）----
+// 关键：flex 子元素必须 height:0 + flex:1 + min-height:0 三件套
+// 才能让内容被容器约束，内部 overflow 生效
 .question-card,
 .state-card,
 .result-card {
   flex: 1;
-  min-height: 0;         // 关键：让内部 overflow 生效
+  height: 0;             // ← 强制从 flex 容器拿高度，不靠内容撑开
+  min-height: 0;
   display: flex;
   flex-direction: column;
   :deep(.el-card__body) {
     flex: 1;
+    height: 0;            // ← 同样对 body 生效
     min-height: 0;
     display: flex;
     flex-direction: column;
