@@ -43,7 +43,7 @@
         <el-option label="下次复习时间" value="next_review" />
         <el-option label="错题数降序" value="wrong_count" />
       </el-select>
-      <el-button type="primary" plain class="start-review-btn" @click="goPlay">
+      <el-button type="primary" class="start-review-btn" @click="goPlay">
         ▶ 开始复习（{{ stats.due }} 首到期）
       </el-button>
       <el-button type="primary" @click="initDemo">初始化演示数据</el-button>
