@@ -24,6 +24,7 @@ from .serializers import (
     LevelListSerializer,
     LevelSummarySerializer,
     QuestionSerializer,
+    RecordsListSerializer,
     SubmitSerializer,
 )
 
@@ -128,3 +129,17 @@ def challenge_submit(request, level_index: int):
     return ok(GradedResultSerializer.build(
         level_index, graded, record.score, best_updated,
     ))
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def challenge_records(request):
+    """GET /api/v1/challenge/records —— 我的闯关成绩
+
+    只返回当前登录用户的记录，按关卡序号升序（SPEC §4.2 接口 #12）。
+    """
+    records = ChallengeRecord.objects.filter(
+        user_id=request.user.pk,
+    ).order_by('level_index')
+
+    return ok(RecordsListSerializer.build(records))

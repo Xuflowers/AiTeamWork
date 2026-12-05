@@ -19,6 +19,8 @@ const routes = [
 
   // M3 闯关（USER）
   { path: '/challenge', component: () => import('@/views/challenge/ChallengeList.vue'), meta: { role: 'USER' } },
+  // records 为静态路径，vue-router 静态段优先于 :levelIndex 参数段匹配
+  { path: '/challenge/records', component: () => import('@/views/challenge/ChallengeRecords.vue'), meta: { role: 'USER' } },
   { path: '/challenge/:levelIndex', component: () => import('@/views/challenge/ChallengePlay.vue'), meta: { role: 'USER' } },
 
   // M4 复习（USER）
