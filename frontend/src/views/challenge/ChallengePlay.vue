@@ -31,6 +31,12 @@
 
     <!-- 结果页 -->
     <el-card v-else-if="result" class="result-card">
+      <template #header>
+        <div class="result-head-header">
+          <span>闯关结果</span>
+        </div>
+      </template>
+
       <div class="result-head" :class="result.passed ? 'is-pass' : 'is-fail'">
         <span class="result-score">{{ result.score }}</span>
         <div class="result-meta">
@@ -44,28 +50,30 @@
         </div>
       </div>
 
-      <div class="detail-list">
-        <div
-          v-for="(detail, index) in result.details"
-          :key="detail.question_id"
-          class="detail-item"
-          :class="detail.correct ? 'is-correct' : 'is-wrong'"
-        >
-          <div class="detail-head">
-            <span class="detail-index">第 {{ index + 1 }} 题 · {{ detail.type_label }}</span>
-            <el-tag :type="detail.correct ? 'success' : 'danger'" size="small" effect="plain">
-              {{ detail.correct ? `答对 +${detail.points}` : '答错 +0' }}
-            </el-tag>
-          </div>
+      <div class="detail-scroll">
+        <div class="detail-list">
+          <div
+            v-for="(detail, index) in result.details"
+            :key="detail.question_id"
+            class="detail-item"
+            :class="detail.correct ? 'is-correct' : 'is-wrong'"
+          >
+            <div class="detail-head">
+              <span class="detail-index">第 {{ index + 1 }} 题 · {{ detail.type_label }}</span>
+              <el-tag :type="detail.correct ? 'success' : 'danger'" size="small" effect="plain">
+                {{ detail.correct ? `答对 +${detail.points}` : '答错 +0' }}
+              </el-tag>
+            </div>
 
-          <p class="detail-stem">{{ detail.stem }}</p>
-          <p class="detail-line">
-            你的答案：<strong>{{ formatAnswer(detail.your_answer) || '未作答' }}</strong>
-          </p>
-          <p v-if="!detail.correct" class="detail-line">
-            正确答案：<strong class="text-ok">{{ formatAnswer(detail.correct_answer) }}</strong>
-          </p>
-          <p class="detail-analysis">解析：{{ detail.analysis }}</p>
+            <p class="detail-stem">{{ detail.stem }}</p>
+            <p class="detail-line">
+              你的答案：<strong>{{ formatAnswer(detail.your_answer) || '未作答' }}</strong>
+            </p>
+            <p v-if="!detail.correct" class="detail-line">
+              正确答案：<strong class="text-ok">{{ formatAnswer(detail.correct_answer) }}</strong>
+            </p>
+            <p class="detail-analysis">解析：{{ detail.analysis }}</p>
+          </div>
         </div>
       </div>
 
@@ -387,7 +395,11 @@ onMounted(load)
 .page {
   max-width: 680px;
   margin: 0 auto;
-  padding: $spacing-xl $spacing-base;
+  padding: 16px 16px 12px;
+  height: calc(100vh - #{$header-height} - 16px);
+  overflow: hidden;      // 页面级禁滚动
+  display: flex;
+  flex-direction: column;
 }
 
 // ---- 关卡信息条 ----
@@ -398,6 +410,7 @@ onMounted(load)
   padding: $spacing-md 0;
   margin-bottom: $spacing-base;
   border-bottom: 1px solid $border-light;
+  flex-shrink: 0;        // 信息条不收缩
 
   .level-title {
     font-family: $font-song;
@@ -420,9 +433,39 @@ onMounted(load)
 
 // ---- 题卡（§6.4 考试状态不加 hover 上浮）----
 .question-card,
-.state-card {
+.state-card,
+.result-card {
+  flex: 1;
+  min-height: 0;         // 关键：让内部 overflow 生效
+  display: flex;
+  flex-direction: column;
   :deep(.el-card__body) {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
     padding: $spacing-xl;
+    overflow: hidden;
+  }
+}
+
+// 答题页：题卡内容撑满，底部导航固定
+.question-card {
+  :deep(.el-card__body) {
+    overflow-y: auto;    // 答题页题目多时也能内部滚
+  }
+}
+
+.result-card {
+  :deep(.el-card__header) {
+    flex-shrink: 0;
+    padding: 10px 20px;
+    .result-head-header {
+      font-family: $font-song;
+      font-size: 15px;
+      font-weight: 700;
+      color: $text-primary;
+    }
   }
 }
 
@@ -632,12 +675,13 @@ onMounted(load)
 
 // ---- 结果页 ----
 .result-head {
+  flex-shrink: 0;        // 结果头不被挤压
   display: flex;
   align-items: center;
   gap: $spacing-lg;
   padding: $spacing-lg;
   border-radius: $radius-card;
-  margin-bottom: $spacing-lg;
+  margin-bottom: $spacing-md;
 
   &.is-pass {
     background: $primary-bg;
@@ -680,6 +724,13 @@ onMounted(load)
       color: $success;
     }
   }
+}
+
+.detail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;      // 错题详情内部滚动
+  padding-right: 4px;
 }
 
 .detail-list {
@@ -745,9 +796,12 @@ onMounted(load)
 }
 
 .result-footer {
+  flex-shrink: 0;        // 底部按钮固定
   display: flex;
   justify-content: flex-end;
   gap: $spacing-md;
-  margin-top: $spacing-lg;
+  margin-top: $spacing-md;
+  padding-top: $spacing-base;
+  border-top: 1px solid $border-light;
 }
 </style>
