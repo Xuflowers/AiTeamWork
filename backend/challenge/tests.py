@@ -6,6 +6,9 @@
 覆盖：
 - 票 #24：关卡列表 GET /api/v1/levels
 - 票 #25：出题 GET /api/v1/challenge/{levelIndex}
+- 票 #26：提交判分 POST /api/v1/challenge/{levelIndex}/submit
+  （判分用例仅用 services.build_level 构造**正确答案输入**，断言仍全部落在
+  HTTP 响应与数据库记录上，不直接调用判分函数。）
 """
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
@@ -19,6 +22,7 @@ User = get_user_model()
 
 LEVELS_URL = "/api/v1/levels"
 DETAIL_URL = "/api/v1/challenge/{level}"
+SUBMIT_URL = "/api/v1/challenge/{level}/submit"
 LOGIN_URL = "/api/v1/auth/login"
 
 QUESTION_TYPES = {"choice", "judge", "fill", "match", "arrange"}
@@ -256,3 +260,309 @@ class ChallengeDetailTests(APITestCase):
 
         self.assertEqual(resp.status_code, 401)
         self.assertEqual(resp.data["code"], 40101)
+
+
+class ChallengeSubmitTests(APITestCase):
+    """POST /api/v1/challenge/{levelIndex}/submit —— 提交判分（接口 #11）
+
+    答案由服务端按同一随机种子重建题目后判定，客户端只回传题目标识与作答。
+    """
+
+    def setUp(self):
+        self.user = make_user("tester")
+        self.headers = auth_headers(self.client, "tester")
+        seed_poems_multi_poet()
+
+    def _detail(self):
+        return self.client.get(DETAIL_URL.format(level=0), **self.headers)
+
+    def _answers_all_correct(self):
+        """借服务层重建题目，构造全对作答。"""
+        from . import services
+
+        questions, error = services.build_level(0)
+        self.assertIsNone(error)
+        return [
+            {"question_id": question["question_id"], "answer": question["answer"]}
+            for question in questions
+        ]
+
+    def _submit(self, answers, level=0):
+        url = SUBMIT_URL.format(level=level)
+        return self.client.post(url, {"answers": answers}, format="json", **self.headers)
+
+    def test_all_correct_scores_full_marks_and_passes(self):
+        """全对 → 100 分，通关。"""
+        resp = self._submit(self._answers_all_correct())
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["code"], 0)
+        data = resp.data["data"]
+        self.assertEqual(data["score"], 100)
+        self.assertEqual(data["max_score"], 100)
+        self.assertEqual(data["pass_score"], 60)
+        self.assertTrue(data["passed"])
+        self.assertEqual(data["correct_count"], 5)
+
+    def test_all_wrong_scores_zero_and_fails(self):
+        """全错 → 0 分，不通关。"""
+        questions = self._detail().data["data"]["questions"]
+        answers = [
+            {"question_id": question["question_id"], "answer": "__definitely_wrong__"}
+            for question in questions
+        ]
+
+        data = self._submit(answers).data["data"]
+
+        self.assertEqual(data["score"], 0)
+        self.assertFalse(data["passed"])
+        self.assertEqual(data["correct_count"], 0)
+
+    def test_exactly_sixty_points_passes(self):
+        """答对 3 题恰好 60 分 → 通关（边界）。"""
+        correct = self._answers_all_correct()
+        questions = self._detail().data["data"]["questions"]
+
+        answers = []
+        for index, question in enumerate(questions):
+            if index < 3:
+                answers.append({
+                    "question_id": question["question_id"],
+                    "answer": correct[index]["answer"],
+                })
+            else:
+                answers.append({
+                    "question_id": question["question_id"],
+                    "answer": "__wrong__",
+                })
+
+        data = self._submit(answers).data["data"]
+
+        self.assertEqual(data["score"], 60)
+        self.assertTrue(data["passed"], "60 分应判定通关")
+
+    def test_two_correct_scores_forty_and_does_not_pass(self):
+        """答对 2 题得 40 分，低于通关线，不通关。"""
+        correct = self._answers_all_correct()
+        questions = self._detail().data["data"]["questions"]
+
+        answers = []
+        for index, question in enumerate(questions):
+            if index < 2:
+                answers.append({
+                    "question_id": question["question_id"],
+                    "answer": correct[index]["answer"],
+                })
+            else:
+                answers.append({
+                    "question_id": question["question_id"],
+                    "answer": "__wrong__",
+                })
+
+        data = self._submit(answers).data["data"]
+
+        self.assertEqual(data["score"], 40)
+        self.assertFalse(data["passed"])
+
+    def test_response_carries_per_question_details(self):
+        """逐题明细含题目标识、题型、题干、我的答案、正确答案、对错、解析、得分。"""
+        data = self._submit(self._answers_all_correct()).data["data"]
+
+        self.assertEqual(len(data["details"]), 5)
+        for detail in data["details"]:
+            self.assertTrue(detail["question_id"])
+            self.assertIn(detail["type"], QUESTION_TYPES)
+            self.assertTrue(detail["stem"])
+            self.assertIn("your_answer", detail)
+            self.assertIsNotNone(detail["correct_answer"])
+            self.assertTrue(detail["correct"])
+            self.assertTrue(detail["analysis"])
+            self.assertEqual(detail["points"], 20)
+
+    def test_wrong_answer_exposes_correct_answer_and_analysis(self):
+        """答错的题必须同时返回正确答案与解析，二者都不为空。"""
+        questions = self._detail().data["data"]["questions"]
+        answers = [
+            {"question_id": question["question_id"], "answer": "__wrong__"}
+            for question in questions
+        ]
+
+        details = self._submit(answers).data["data"]["details"]
+
+        for detail in details:
+            self.assertFalse(detail["correct"])
+            self.assertTrue(detail["correct_answer"])
+            self.assertTrue(detail["analysis"])
+            self.assertEqual(detail["points"], 0)
+
+    def test_only_best_score_is_kept(self):
+        """先得满分再答 20 分，记录仍是满分，「最高分被更新」为假。"""
+        self._submit(self._answers_all_correct())
+
+        correct = self._answers_all_correct()
+        questions = self._detail().data["data"]["questions"]
+        worse = [
+            {
+                "question_id": question["question_id"],
+                "answer": correct[index]["answer"] if index == 0 else "__wrong__",
+            }
+            for index, question in enumerate(questions)
+        ]
+        data = self._submit(worse).data["data"]
+
+        self.assertEqual(data["score"], 20)
+        self.assertEqual(data["best_score"], 100)
+        self.assertFalse(data["best_updated"])
+
+        record = ChallengeRecord.objects.get(user_id=self.user.pk, level_index=0)
+        self.assertEqual(record.score, 100)
+        self.assertTrue(record.passed)
+
+    def test_better_score_overwrites_record(self):
+        """先得 20 分再得满分，记录更新为满分，「最高分被更新」为真。"""
+        correct = self._answers_all_correct()
+        questions = self._detail().data["data"]["questions"]
+        worse = [
+            {
+                "question_id": question["question_id"],
+                "answer": correct[index]["answer"] if index == 0 else "__wrong__",
+            }
+            for index, question in enumerate(questions)
+        ]
+        self._submit(worse)
+
+        data = self._submit(correct).data["data"]
+
+        self.assertTrue(data["best_updated"])
+        self.assertEqual(data["best_score"], 100)
+
+        record = ChallengeRecord.objects.get(user_id=self.user.pk, level_index=0)
+        self.assertEqual(record.score, 100)
+        self.assertTrue(record.passed)
+
+    def test_equal_score_does_not_overwrite(self):
+        """新成绩等于历史最高分时不覆盖记录，best_updated 为假（SPEC「低于或等于」）。"""
+        full = self._answers_all_correct()
+        self._submit(full)
+
+        data = self._submit(full).data["data"]
+
+        self.assertEqual(data["score"], 100)
+        self.assertEqual(data["best_score"], 100)
+        self.assertFalse(data["best_updated"], "等于最高分不应标记为更新")
+
+    def test_first_attempt_creates_record(self):
+        """首次通关创建记录，「最高分被更新」为真。"""
+        self._submit(self._answers_all_correct())
+
+        record = ChallengeRecord.objects.get(user_id=self.user.pk, level_index=0)
+        self.assertEqual(record.score, 100)
+        self.assertEqual(record.max_score, 100)
+        self.assertTrue(record.passed)
+
+    def test_empty_answers_returns_40001(self):
+        """作答列表为空 → 400 与 40001。"""
+        resp = self._submit([])
+
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.data["code"], 40001)
+
+    def test_missing_question_id_returns_40001(self):
+        """某项缺少题目标识 → 400 与 40001。"""
+        resp = self._submit([{"answer": "A"}])
+
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.data["code"], 40001)
+
+    def test_missing_answer_returns_40001(self):
+        """某项缺少作答 → 400 与 40001。"""
+        questions = self._detail().data["data"]["questions"]
+        resp = self._submit([{"question_id": questions[0]["question_id"]}])
+
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.data["code"], 40001)
+
+    def test_out_of_range_level_returns_40401(self):
+        """关卡越界 → 404 与 40401。"""
+        resp = self._submit([], level=99)
+
+        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.data["code"], 40401)
+
+    def test_requires_authentication(self):
+        """未登录 → 401 与 40101。"""
+        resp = self.client.post(
+            SUBMIT_URL.format(level=0), {"answers": []}, format="json",
+        )
+
+        self.assertEqual(resp.status_code, 401)
+        self.assertEqual(resp.data["code"], 40101)
+
+    def test_fill_answer_tolerates_punctuation_and_spaces(self):
+        """填空题答案带中英文标点或多余空白仍判对。"""
+        from . import services
+
+        questions, _ = services.build_level(0)
+        fill = next(q for q in questions if q["type"] == "fill")
+        correct = fill["answer"]
+        messy = "  " + "，".join(correct) + "。 "
+
+        answers = [
+            {
+                "question_id": question["question_id"],
+                "answer": messy if question["type"] == "fill" else question["answer"],
+            }
+            for question in questions
+        ]
+
+        data = self._submit(answers).data["data"]
+        detail = next(d for d in data["details"] if d["type"] == "fill")
+
+        self.assertTrue(detail["correct"], f"标点容错失败：{messy!r} vs {correct!r}")
+
+    def test_arrange_answer_tolerates_punctuation_and_spaces(self):
+        """排序题答案带空白与标点仍判对。"""
+        from . import services
+
+        questions, _ = services.build_level(0)
+        arrange = next(q for q in questions if q["type"] == "arrange")
+        messy = ["  " + line + "，" for line in arrange["answer"]]
+
+        answers = [
+            {
+                "question_id": question["question_id"],
+                "answer": messy if question["type"] == "arrange" else question["answer"],
+            }
+            for question in questions
+        ]
+
+        data = self._submit(answers).data["data"]
+        detail = next(d for d in details_of(data) if d["type"] == "arrange")
+
+        self.assertTrue(detail["correct"])
+
+    def test_choice_answer_ignores_case_and_spaces(self):
+        """选择题答案忽略大小写与首尾空白。"""
+        from . import services
+
+        questions, _ = services.build_level(0)
+        choice = next(q for q in questions if q["type"] == "choice")
+
+        answers = [
+            {
+                "question_id": question["question_id"],
+                "answer": (" " + question["answer"].lower() + " ")
+                if question["type"] == "choice" else question["answer"],
+            }
+            for question in questions
+        ]
+
+        data = self._submit(answers).data["data"]
+        detail = next(d for d in data["details"] if d["type"] == "choice")
+
+        self.assertTrue(detail["correct"])
+
+
+def details_of(data):
+    """测试辅助：取响应中的逐题明细。"""
+    return data["details"]

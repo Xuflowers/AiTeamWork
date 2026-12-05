@@ -247,3 +247,99 @@ def public_question(question: dict) -> dict:
         'options': question.get('options'),
         'payload': question.get('payload') or {},
     }
+
+
+# --------------------------------------------------------------------------
+# 判分（SPEC §3.3）
+# --------------------------------------------------------------------------
+
+def normalize_text(value) -> str:
+    """去掉空白与常见中英文标点，便于用户手输比对时容错。"""
+    text = str(value or '')
+    for char in ' \t\r\n\u3000，,。.；;！!？?、：:“”"\'（）()《》<>':
+        text = text.replace(char, '')
+    return text
+
+
+def _is_correct(question_type: str, expected, actual) -> bool:
+    """按题型比较用户作答与正确答案。"""
+    if actual is None:
+        return False
+
+    if question_type in ('choice', 'judge'):
+        return str(actual).strip().upper() == str(expected).strip().upper()
+
+    if question_type == 'fill':
+        return normalize_text(actual) == normalize_text(expected)
+
+    if question_type == 'arrange':
+        if not isinstance(actual, list) or not isinstance(expected, list):
+            return False
+        if len(actual) != len(expected):
+            return False
+        return [normalize_text(item) for item in actual] == [
+            normalize_text(item) for item in expected
+        ]
+
+    if question_type == 'match':
+        if not isinstance(actual, dict) or not isinstance(expected, dict):
+            return False
+        if set(actual.keys()) != set(expected.keys()):
+            return False
+        return all(
+            normalize_text(actual[key]) == normalize_text(expected[key])
+            for key in expected
+        )
+
+    return False
+
+
+def grade_level(level_index: int, answers):
+    """按关卡序号重建题目并判分。
+
+    参数 ``answers`` 为 ``[{question_id, answer}, ...]``；返回
+    ``(graded, error)``，``graded`` 含得分与逐题明细。只统计该关真实存在的题目，
+    多传或伪造的题目标识被忽略，不会被计入得分。
+    """
+    questions, error = build_level(level_index)
+    if error:
+        return None, error
+
+    submitted = {}
+    for item in answers:
+        submitted[str(item.get('question_id', ''))] = item.get('answer')
+
+    details = []
+    score = 0
+    correct_count = 0
+
+    for question in questions:
+        qid = question['question_id']
+        user_answer = submitted.get(qid)
+        correct = _is_correct(question['type'], question['answer'], user_answer)
+        points = POINTS_PER_QUESTION if correct else 0
+
+        score += points
+        if correct:
+            correct_count += 1
+
+        details.append({
+            'question_id': qid,
+            'type': question['type'],
+            'type_label': question['type_label'],
+            'stem': question['stem'],
+            'your_answer': user_answer,
+            'correct_answer': question['answer'],
+            'correct': correct,
+            'analysis': question['analysis'],
+            'points': points,
+        })
+
+    return {
+        'score': score,
+        'max_score': MAX_SCORE,
+        'pass_score': PASS_SCORE,
+        'passed': score >= PASS_SCORE,
+        'correct_count': correct_count,
+        'details': details,
+    }, None
