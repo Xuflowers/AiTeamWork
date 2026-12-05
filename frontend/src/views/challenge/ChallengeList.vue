@@ -8,10 +8,20 @@
 <template>
   <div class="page">
     <header class="page-header">
-      <h2>🎯 闯关模式</h2>
-      <p class="subtitle">
-        每关 {{ meta.questions_per_level }} 题，{{ meta.pass_score }} 分即可通关
-      </p>
+      <div class="header-main">
+        <h2>🎯 闯关模式</h2>
+        <p class="subtitle">
+          每关 {{ meta.questions_per_level }} 题，{{ meta.pass_score }} 分即可通关
+        </p>
+      </div>
+      <el-button link type="primary" @click="goRecords">查看成绩明细 →</el-button>
+      <div class="summary-bar">
+        <span class="summary-item">已挑战 <strong>{{ summary.total }}</strong> 关</span>
+        <span class="summary-item">
+          已通关 <strong class="text-ok">{{ summary.passed_count }}</strong> 关
+        </span>
+        <span class="summary-item">最高分 <strong>{{ summary.best_score }}</strong></span>
+      </div>
     </header>
 
     <div v-loading="loading" class="level-grid">
@@ -25,6 +35,12 @@
         <div class="level-head">
           <span class="level-name">{{ level.name }}</span>
           <el-tag v-if="level.passed" type="success" size="small" effect="plain">已通关</el-tag>
+          <el-tag
+            v-else-if="level.attempted"
+            type="warning"
+            size="small"
+            effect="plain"
+          >未通关</el-tag>
         </div>
 
         <div class="level-meta">
@@ -57,12 +73,13 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { fetchLevels } from '@/api/challenge'
+import { fetchLevels, fetchRecords } from '@/api/challenge'
 
 const router = useRouter()
 
 const levels = ref([])
 const meta = ref({ questions_per_level: 5, pass_score: 60 })
+const summary = ref({ total: 0, passed_count: 0, best_score: 0 })
 const loading = ref(false)
 const failed = ref(false)
 
@@ -70,11 +87,22 @@ async function load() {
   loading.value = true
   failed.value = false
   try {
-    const data = await fetchLevels()
-    levels.value = data.list || []
+    // 关卡列表与成绩汇总并行取；汇总失败不影响关卡展示
+    const [levelData, recordData] = await Promise.all([
+      fetchLevels(),
+      fetchRecords().catch(() => null),
+    ])
+    levels.value = levelData.list || []
     meta.value = {
-      questions_per_level: data.questions_per_level ?? 5,
-      pass_score: data.pass_score ?? 60,
+      questions_per_level: levelData.questions_per_level ?? 5,
+      pass_score: levelData.pass_score ?? 60,
+    }
+    if (recordData) {
+      summary.value = {
+        total: recordData.total ?? 0,
+        passed_count: recordData.passed_count ?? 0,
+        best_score: recordData.best_score ?? 0,
+      }
     }
   } catch (error) {
     // 失败与「诗词不足」是两种状态，不能混为一谈。
@@ -91,6 +119,10 @@ onMounted(load)
 function enterLevel(level) {
   router.push(`/challenge/${level.level_index}`)
 }
+
+function goRecords() {
+  router.push('/challenge/records')
+}
 </script>
 
 <style lang="scss" scoped>
@@ -101,7 +133,17 @@ function enterLevel(level) {
 }
 
 .page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: $spacing-sm;
   margin-bottom: $spacing-lg;
+
+  .header-main {
+    flex: 1;
+    min-width: 0;
+  }
 
   h2 {
     font-family: $font-song;
@@ -111,8 +153,35 @@ function enterLevel(level) {
 
   .subtitle {
     color: $text-secondary;
-    font-size: 13px;
+    font-size: 14px;
     margin: 0;
+  }
+
+  .summary-bar {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: $spacing-lg;
+    margin-top: $spacing-md;
+    padding: $spacing-md $spacing-base;
+    background: $sidebar-bg;
+    border-radius: $radius-base;
+
+    .summary-item {
+      font-size: 14px;
+      color: $text-secondary;
+
+      strong {
+        font-family: $font-song;
+        font-size: 24px;
+        font-weight: 700;
+        color: $text-primary;
+      }
+
+      .text-ok {
+        color: $success;
+      }
+    }
   }
 }
 

@@ -9,6 +9,7 @@
 - 票 #26：提交判分 POST /api/v1/challenge/{levelIndex}/submit
   （判分用例仅用 services.build_level 构造**正确答案输入**，断言仍全部落在
   HTTP 响应与数据库记录上，不直接调用判分函数。）
+- 票 #27：我的闯关成绩 GET /api/v1/challenge/records，以及关卡列表成绩回填
 """
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
@@ -23,6 +24,7 @@ User = get_user_model()
 LEVELS_URL = "/api/v1/levels"
 DETAIL_URL = "/api/v1/challenge/{level}"
 SUBMIT_URL = "/api/v1/challenge/{level}/submit"
+RECORDS_URL = "/api/v1/challenge/records"
 LOGIN_URL = "/api/v1/auth/login"
 
 QUESTION_TYPES = {"choice", "judge", "fill", "match", "arrange"}
@@ -566,3 +568,126 @@ class ChallengeSubmitTests(APITestCase):
 def details_of(data):
     """测试辅助：取响应中的逐题明细。"""
     return data["details"]
+
+
+class ChallengeRecordsTests(APITestCase):
+    """GET /api/v1/challenge/records —— 我的闯关成绩（接口 #12）"""
+
+    def setUp(self):
+        self.user = make_user("tester")
+        self.headers = auth_headers(self.client, "tester")
+        seed_poems_multi_poet()
+
+    def test_empty_records_returns_zeroed_summary(self):
+        """无任何记录时返回空数组、总数 0、最高分 0，接口正常响应。"""
+        resp = self.client.get(RECORDS_URL, **self.headers)
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["code"], 0)
+        data = resp.data["data"]
+        self.assertEqual(data["list"], [])
+        self.assertEqual(data["total"], 0)
+        self.assertEqual(data["passed_count"], 0)
+        self.assertEqual(data["best_score"], 0)
+
+    def test_record_entry_fields(self):
+        """记录条目含关卡序号、分数、满分、是否通关、创建与更新时间。"""
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=80, max_score=100, passed=True,
+        )
+
+        records = self.client.get(RECORDS_URL, **self.headers).data["data"]["list"]
+
+        self.assertEqual(len(records), 1)
+        record = records[0]
+        self.assertEqual(record["level_index"], 0)
+        self.assertEqual(record["score"], 80)
+        self.assertEqual(record["max_score"], 100)
+        self.assertTrue(record["passed"])
+        self.assertIsNotNone(record["created_at"])
+        self.assertIsNotNone(record["updated_at"])
+
+    def test_summary_counts_passed_and_best(self):
+        """汇总返回总记录数、已通关数与最高分。"""
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=100, max_score=100, passed=True,
+        )
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=1, score=40, max_score=100, passed=False,
+        )
+
+        data = self.client.get(RECORDS_URL, **self.headers).data["data"]
+
+        self.assertEqual(data["total"], 2)
+        self.assertEqual(data["passed_count"], 1)
+        self.assertEqual(data["best_score"], 100)
+
+    def test_records_sorted_by_level_index(self):
+        """记录按关卡序号升序排列，与创建顺序无关。"""
+        for level_index in (2, 0, 1):
+            ChallengeRecord.objects.create(
+                user_id=self.user.pk,
+                level_index=level_index,
+                score=60,
+                max_score=100,
+                passed=True,
+            )
+
+        records = self.client.get(RECORDS_URL, **self.headers).data["data"]["list"]
+
+        self.assertEqual([record["level_index"] for record in records], [0, 1, 2])
+
+    def test_only_current_user_records_are_returned(self):
+        """只返回当前登录用户的记录，另一用户的记录不可见。"""
+        other = make_user("other")
+        ChallengeRecord.objects.create(
+            user_id=other.pk, level_index=0, score=100, max_score=100, passed=True,
+        )
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=1, score=20, max_score=100, passed=False,
+        )
+
+        data = self.client.get(RECORDS_URL, **self.headers).data["data"]
+
+        self.assertEqual(data["total"], 1)
+        self.assertEqual([record["level_index"] for record in data["list"]], [1])
+
+    def test_passed_is_derived_from_score_not_stored_flag(self):
+        """成绩接口的通关状态由分数推导，与关卡列表口径一致。"""
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=80, max_score=100, passed=False,
+        )
+
+        record = self.client.get(RECORDS_URL, **self.headers).data["data"]["list"][0]
+
+        self.assertEqual(record["score"], 80)
+        self.assertTrue(record["passed"], "分数 80 已达通关线，passed 应为真")
+
+    def test_requires_authentication(self):
+        """未登录 → 401 与错误码 40101。"""
+        resp = self.client.get(RECORDS_URL)
+
+        self.assertEqual(resp.status_code, 401)
+        self.assertEqual(resp.data["code"], 40101)
+
+
+class LevelListBestScoreTests(APITestCase):
+    """关卡列表回填真实最高分与通关状态（票 #27 的 #9 部分）"""
+
+    def setUp(self):
+        self.user = make_user("tester")
+        self.headers = auth_headers(self.client, "tester")
+        seed_poems_multi_poet()
+
+    def test_attempted_but_failed_level_is_distinguishable(self):
+        """挑战过但未通关的关卡：attempted 为真、passed 为假，可与未挑战关卡区分。"""
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=40, max_score=100, passed=False,
+        )
+
+        first = self.client.get(LEVELS_URL, **self.headers).data["data"]["list"][0]
+
+        self.assertTrue(first["attempted"])
+        self.assertFalse(first["passed"])
+        self.assertEqual(first["best_score"], 40)
+

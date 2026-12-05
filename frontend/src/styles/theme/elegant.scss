@@ -22,6 +22,25 @@
   --el-color-error:   #8b1a1a;
   --el-color-info:    #6b5a44;
 
+  // 功能色的浅色阶（规约 §2.3：tag/alert 等组件会用 light-N，
+  // 不覆盖就会回落到 Element Plus 默认色，破坏素雅调性）
+  --el-color-success-light-3: #56a873;
+  --el-color-success-light-5: #8ec4a0;
+  --el-color-success-light-8: #cfe6d6;
+  --el-color-success-light-9: #e8f5ec;
+  --el-color-warning-light-3: #cfa233;
+  --el-color-warning-light-5: #dcbb66;
+  --el-color-warning-light-8: #f0e2bd;
+  --el-color-warning-light-9: #fdf5e6;
+  --el-color-danger-light-3: #ad4a4a;
+  --el-color-danger-light-5: #c47c7c;
+  --el-color-danger-light-8: #e6c7c7;
+  --el-color-danger-light-9: #fce8e8;
+  --el-color-info-light-3: #95866f;
+  --el-color-info-light-5: #b3a794;
+  --el-color-info-light-8: #dcd6cc;
+  --el-color-info-light-9: #f2f0ec;
+
   // ---- 文本 ----
   --el-text-color-primary:   #4a3a24;
   --el-text-color-regular:    #6b5a44;
