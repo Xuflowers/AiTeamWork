@@ -172,9 +172,9 @@ onMounted(loadPoets)
 .page {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 16px 16px 12px;
-  height: calc(100vh - #{$header-height} - 16px);
-  overflow: hidden;    // 页面级禁滚动
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }

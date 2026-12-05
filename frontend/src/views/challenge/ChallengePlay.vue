@@ -395,9 +395,9 @@ onMounted(load)
 .page {
   max-width: 680px;
   margin: 0 auto;
-  padding: 16px 16px 12px;
-  height: calc(100vh - #{$header-height} - 16px);
-  overflow: hidden;      // 页面级禁滚动
+  padding: 0;             // el-main 已统一 padding
+  height: 100%;           // 撑满 el-main（骨架层已锁死高度）
+  overflow: hidden;       // 页面级禁滚动
   display: flex;
   flex-direction: column;
 }

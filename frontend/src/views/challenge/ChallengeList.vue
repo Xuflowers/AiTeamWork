@@ -155,9 +155,9 @@ function goRecords() {
 .page {
   max-width: $content-max;
   margin: 0 auto;
-  padding: $spacing-base;
-  height: calc(100vh - #{$header-height} - 16px);
-  overflow: hidden;       // 页面级禁滚动
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }

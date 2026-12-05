@@ -84,12 +84,46 @@ async function logout() {
 <style lang="scss" scoped>
 .poetry-platform {
   height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;        // 根级禁页面滚动
+}
+
+// Element Plus 骨架层必须锁死高度 + flex column
+.app-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;        // 防顶栏以下溢出
+}
+
+// 内层 el-container（aside + main）也要锁死
+:deep(.el-container) {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+:deep(.el-aside) {
+  height: 100%;
+  overflow-y: auto;        // 侧边栏长菜单内部滚
+}
+
+:deep(.el-main) {
+  height: 100%;
+  overflow: hidden;        // 内容区禁页面滚，子页面自己控制内部滚
+  padding: 12px 16px;
+  background-color: transparent;
 }
 
 .app-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  background: $primary-bg;
+  border-bottom: 1px solid $border-light;
 }
 
 .logo {
