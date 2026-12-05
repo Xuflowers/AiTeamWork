@@ -47,10 +47,10 @@
         >
           <!-- 顶部年份刻度尺 -->
           <g class="axis-top">
-            <line :x1="padLeft" :y1="0" :x2="padLeft" :y2="16" :stroke="'var(--el-border-color-lighter)'" />
+            <line :x1="padLeft" :y1="0" :x2="padLeft" :y2="16" :stroke="T.borderDark" />
             <line v-for="tick in topTicks" :key="tick.year"
               :x1="tick.x" :y1="0" :x2="tick.x" :y2="20"
-              :stroke="$border-light" :stroke-width="1" />
+              :stroke="T.borderLight" stroke-width="1" />
             <text v-for="tick in topTicks" :key="'t'+tick.year"
               :x="tick.x" :y="36"
               class="year-label">{{ tick.year }} AD</text>
@@ -60,13 +60,14 @@
           <line
             :x1="padLeft" :y1="axisY"
             :x2="padLeft + plotWidth" :y2="axisY"
-            :stroke="$border-dark" :stroke-width="1.5" />
+            :stroke="T.borderDark" stroke-width="1.5" />
 
           <!-- 每位诗人的水平线 -->
           <g v-for="(p, idx) in validPoets" :key="p.id" class="poet-line-group"
              :class="{ hover: hoverPoet === p.id, active: currentPoet && currentPoet.id === p.id }"
              @mouseenter="hoverPoet = p.id" @mouseleave="hoverPoet = null"
-             @click="selectPoet(p.id)">
+             @click="selectPoet(p.id)"
+             style="cursor: pointer;">
             <!-- 诗名标签（线左侧）-->
             <text
               :x="padLeft - 8" :y="rowY(idx) + 4"
@@ -76,41 +77,43 @@
               <tspan class="poet-years">  {{ p.birth_year }}–{{ p.death_year }}</tspan>
             </text>
 
-            <!-- 生卒年竖线装饰 -->
-            <line :x1="yearToX(p.birth_year)" :y1="rowY(idx) - 4"
-                  :x2="yearToX(p.birth_year)" :y2="rowY(idx) + 4"
-                  :stroke="$primary" :stroke-width="1.5" />
-            <line :x1="yearToX(p.death_year)" :y1="rowY(idx) - 4"
-                  :x2="yearToX(p.death_year)" :y2="rowY(idx) + 4"
-                  :stroke="$danger" :stroke-width="1.5" />
+            <!-- 出生年竖线 -->
+            <line :x1="yearToX(p.birth_year)" :y1="rowY(idx) - 6"
+                  :x2="yearToX(p.birth_year)" :y2="rowY(idx) + 6"
+                  :stroke="T.primary" stroke-width="2" />
+            <!-- 去世年竖线 -->
+            <line :x1="yearToX(p.death_year)" :y1="rowY(idx) - 6"
+                  :x2="yearToX(p.death_year)" :y2="rowY(idx) + 6"
+                  :stroke="T.danger" stroke-width="2" />
 
-            <!-- 在世水平线 -->
+            <!-- 在世水平线（核心）-->
             <line
               :x1="yearToX(p.birth_year)" :y1="rowY(idx)"
               :x2="yearToX(p.death_year)" :y2="rowY(idx)"
-              :stroke="$primary"
-              :stroke-width="hoverPoet === p.id || (currentPoet && currentPoet.id === p.id) ? 3 : 2"
-              :opacity="hoverPoet && hoverPoet !== p.id && !(currentPoet && currentPoet.id === p.id) ? 0.35 : 1"
+              :stroke="T.primary"
+              :stroke-width="hoverPoet === p.id || (currentPoet && currentPoet.id === p.id) ? 4 : 2.5"
+              :opacity="hoverPoet && hoverPoet !== p.id && !(currentPoet && currentPoet.id === p.id) ? 0.3 : 1"
+              stroke-linecap="round"
               class="life-line" />
 
             <!-- 星点（去世端）-->
             <g :transform="`translate(${yearToX(p.death_year)}, ${rowY(idx)})`">
-              <!-- 外环（星晕）-->
-              <circle r="6" :fill="$primary-bg" :opacity="hoverPoet === p.id ? 1 : 0.6" />
-              <!-- 星点核心 -->
-              <circle r="3" :fill="$danger" />
-              <!-- 小十字装饰 -->
-              <line x1="-5" y1="0" x2="-7" y2="0" :stroke="$danger" stroke-width="1" opacity="0.6" />
-              <line x1="5" y1="0" x2="7" y2="0" :stroke="$danger" stroke-width="1" opacity="0.6" />
-              <line x1="0" y1="-5" x2="0" y2="-7" :stroke="$danger" stroke-width="1" opacity="0.6" />
-              <line x1="0" y1="5" x2="0" y2="7" :stroke="$danger" stroke-width="1" opacity="0.6" />
+              <!-- 星晕（浅底圆）-->
+              <circle r="8" :fill="T.primaryBg" :opacity="hoverPoet === p.id ? 1 : 0.5" />
+              <!-- 星点核心（朱砂红实心）-->
+              <circle r="3.5" :fill="T.danger" />
+              <!-- 十字光芒 -->
+              <line x1="-6" y1="0" x2="-9" y2="0" :stroke="T.danger" stroke-width="1" opacity="0.7" />
+              <line x1="6"  y1="0" x2="9"  y2="0" :stroke="T.danger" stroke-width="1" opacity="0.7" />
+              <line x1="0" y1="-6" x2="0" y2="-9" :stroke="T.danger" stroke-width="1" opacity="0.7" />
+              <line x1="0" y1="6"  x2="0" y2="9"  :stroke="T.danger" stroke-width="1" opacity="0.7" />
             </g>
 
-            <!-- PoetEvent 事件点（在线上打点）-->
+            <!-- PoetEvent 事件点（在线上打点，松绿）-->
             <g v-for="ev in (poetEvents[p.id] || [])" :key="ev.id">
               <circle
                 :cx="yearToX(ev.year)" :cy="rowY(idx)"
-                r="3.5" :fill="$success"
+                r="3" :fill="T.success" stroke="#fff" stroke-width="0.5"
                 class="event-dot"
                 :title="`${ev.year}: ${ev.title}`" />
             </g>
@@ -119,7 +122,7 @@
           <!-- tooltip -->
           <g v-if="hoverPoet" class="tooltip">
             <rect :x="tooltipX" :y="tooltipY - 22" width="160" height="20" rx="4"
-                  :fill="$text-primary" opacity="0.9" />
+                  :fill="T.textPrimary" opacity="0.92" />
             <text :x="tooltipX + 8" :y="tooltipY - 8" class="tooltip-text">{{ hoverPoetName }}</text>
           </g>
         </svg>
@@ -159,6 +162,18 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import request from '@/api/request'
+
+// ---- JS 版 Design Tokens（与 tokens.scss 保持同步）----
+// Vue template 的 :stroke / :fill 只认 JS 变量，不认 SCSS $variable
+const T = {
+  primary:      '#8b4513',  // 赭石棕
+  primaryBg:    '#f3ebe0',
+  danger:       '#8b1a1a',  // 朱砂红
+  success:      '#226b3b',  // 松绿
+  borderLight:  '#f0e8db',
+  borderDark:   '#d4c4ac',
+  textPrimary:  '#4a3a24',
+}
 
 const poets = ref([])
 const currentPoet = ref(null)
