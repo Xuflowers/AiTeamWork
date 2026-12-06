@@ -54,9 +54,11 @@
               :key="row.id"
               :row="row"
               :is-admin="isAdmin"
+              :is-logged-in="isLoggedIn"
               @open="openDetail"
               @edit="openEdit"
               @remove="confirmDelete"
+              @add-to-review="addToReview"
             />
           </div>
 
@@ -124,6 +126,7 @@ import {
   deletePoem,
   fetchPoetOptions,
 } from '@/api/poems'
+import { reviewInit } from '@/api/review'
 import { DEFAULT_SIZE, readFiltersFromUrl, writeFiltersToUrl } from './poem-url-sync'
 import PoemFilterPanel from './components/PoemFilterPanel.vue'
 import PoemCard from './components/PoemCard.vue'
@@ -133,6 +136,8 @@ import PoemImportDialog from './components/PoemImportDialog.vue'
 
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.user?.role === 'ADMIN')
+/** 是否已登录（有 token） —— 用于控制「加入复习」按钮显隐 */
+const isLoggedIn = computed(() => !!userStore.token)
 const pageTitle = computed(() => (isAdmin.value ? '诗词库管理' : '诗词库'))
 
 /* ---------- 列表状态 ---------- */
@@ -368,6 +373,28 @@ async function confirmDelete(row) {
     await loadList()
   } catch {
     // 失败提示由拦截器弹出；这里保持当前页，让用户能重试
+  }
+}
+
+/* ---------- M2→M4 主动入口：加入复习计划（SPEC F9 / SPEC §4.2.x #15） ---------- */
+/**
+ * 诗词库单首加入复习：调 /api/v1/review/init/，poem_ids 传单元素数组。
+ * 后端幂等，已存在的 poem 不会重复创建，skipped 数就是跳过的数量。
+ */
+async function addToReview(row) {
+  try {
+    const result = await reviewInit([row.id])
+    const created = result?.created ?? 0
+    const skipped = result?.skipped ?? 0
+    if (created > 0) {
+      ElMessage.success(`《${row.title}》已加入复习计划`)
+    } else if (skipped > 0) {
+      ElMessage.info(`《${row.title}》已在复习计划中，无需重复加入`)
+    } else {
+      ElMessage.info('已处理')
+    }
+  } catch {
+    // 失败提示由 request.js 拦截器弹出
   }
 }
 

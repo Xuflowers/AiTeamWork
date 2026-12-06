@@ -17,9 +17,16 @@
           </span>
         </p>
       </div>
-      <div v-if="isAdmin" class="poem-actions" @click.stop>
-        <el-button size="small" text @click.stop="emit('edit', row)">编辑</el-button>
-        <el-button size="small" text @click.stop="emit('remove', row)">删除</el-button>
+      <div v-if="showActions" class="poem-actions" @click.stop>
+        <el-button v-if="isAdmin" size="small" text @click.stop="emit('edit', row)">编辑</el-button>
+        <el-button v-if="isAdmin" size="small" text @click.stop="emit('remove', row)">删除</el-button>
+        <el-button
+          v-if="showAddToReview"
+          size="small"
+          text
+          type="primary"
+          @click.stop="emit('addToReview', row)"
+        >加入复习</el-button>
       </div>
     </header>
 
@@ -48,11 +55,19 @@ import { metaParts } from '../poem-format'
 const props = defineProps({
   row: { type: Object, required: true },
   isAdmin: { type: Boolean, default: false },
+  /** 是否已登录（登录用户才显示「加入复习」按钮） */
+  isLoggedIn: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['open', 'edit', 'remove'])
+const emit = defineEmits(['open', 'edit', 'remove', 'addToReview'])
 
 const meta = computed(() => metaParts(props.row))
+
+/** 操作区整体显示条件：管理员（有编辑/删除）或 登录用户（有加入复习） */
+const showActions = computed(() => props.isAdmin || props.isLoggedIn)
+
+/** 「加入复习」按钮：登录用户（含管理员）都显示 */
+const showAddToReview = computed(() => props.isLoggedIn)
 
 const ariaLabel = computed(() => {
   const title = props.row.title || '未命名'
