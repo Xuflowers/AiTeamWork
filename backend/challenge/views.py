@@ -126,6 +126,13 @@ def challenge_submit(request, level_index: int):
         record.save(update_fields=['score', 'max_score', 'passed', 'updated_at'])
         best_updated = True
 
+    # M3/M4 跨模块联动：答错的诗词自动入复习队列（幂等，review 出问题不影响闯关返回）
+    try:
+        from review.services import enqueue_wrong_poems
+        enqueue_wrong_poems(request.user.pk, graded['details'])
+    except Exception:  # noqa: BLE001
+        pass
+
     return ok(GradedResultSerializer.build(
         level_index, graded, record.score, best_updated,
     ))

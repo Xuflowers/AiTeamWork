@@ -46,7 +46,6 @@
       <el-button type="primary" class="start-review-btn" @click="goPlay">
         ▶ 开始复习（{{ stats.due }} 首到期）
       </el-button>
-      <el-button type="primary" @click="initDemo">初始化演示数据</el-button>
       <el-button @click="loadAll" :loading="loading">刷新</el-button>
     </div>
 
@@ -79,12 +78,6 @@
           <template #default="{ row }">
             <el-tag v-if="row.is_due" type="danger">🔴 今日</el-tag>
             <span v-else class="muted">{{ formatDate(row.next_review_at) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="模拟答题" width="220">
-          <template #default="{ row }">
-            <el-button size="small" type="primary" @click="mockAnswer(row, true)">答 ✔</el-button>
-            <el-button size="small" @click="mockAnswer(row, false)" style="margin-left: 6px;">答 ✘</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -142,21 +135,6 @@ async function loadAll() {
   await Promise.all([loadList(), loadStats()])
 }
 
-async function initDemo() {
-  try {
-    // 动态取现有诗词 ID，避免硬编码 [1,2,3,4,5] 可能不存在
-    const poemData = await request.get('/poems/', { params: { page_size: 10 } })
-    const ids = (poemData.list || []).map(p => p.id)
-    if (!ids.length) { ElMessage.warning('诗词库为空，请先导入诗词'); return }
-    const n = Math.min(5, ids.length)
-    await request.post('/review/init/', { poem_ids: ids.slice(0, n) })
-    await loadAll()
-    ElMessage.success(`已初始化 ${n} 首诗词的复习项`)
-  } catch (e) {
-    ElMessage.warning('初始化失败，请确认诗词库有数据')
-  }
-}
-
 function goPlay() {
   const dueCount = stats.value.due
   if (dueCount === 0) {
@@ -164,12 +142,6 @@ function goPlay() {
     return
   }
   router.push('/review/play')
-}
-
-async function mockAnswer(row, isCorrect) {
-  await request.post('/review/record/', { poem_id: row.poem, is_correct: isCorrect })
-  ElMessage.success(isCorrect ? '✅ 答对！' : '❌ 答错了')
-  await loadAll()
 }
 
 onMounted(loadAll)

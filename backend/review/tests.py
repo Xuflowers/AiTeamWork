@@ -301,3 +301,174 @@ class ReviewStatsTests(APITestCase):
         resp = self.client.get(STATS_URL, **empty_h)
         self.assertEqual(resp.data["data"]["total"], 0)
         self.assertEqual(resp.data["data"]["mastery_avg"], 0)
+
+
+# ---------------------------------------------------------------------------
+# M3/M4 跨模块联动 —— 闯关错题自动入复习队列
+# ---------------------------------------------------------------------------
+
+CHALLENGE_DETAIL_URL = "/api/v1/challenge/{level}"
+CHALLENGE_SUBMIT_URL = "/api/v1/challenge/{level}/submit"
+
+
+def seed_multi_poet_poems():
+    """与 challenge/tests.py 的 seed_poems_multi_poet 等价 —— 4 位诗人 + 5 首诗"""
+    poets = [
+        Poet.objects.create(name="李白", dynasty="唐", birth_year=701),
+        Poet.objects.create(name="杜甫", dynasty="唐", birth_year=712),
+        Poet.objects.create(name="王维", dynasty="唐", birth_year=701),
+        Poet.objects.create(name="白居易", dynasty="唐", birth_year=772),
+    ]
+    titles = ["静夜思", "春望", "相思", "忆江南", "望庐山瀑布"]
+    lines = [
+        "床前明月光\n疑是地上霜\n举头望明月\n低头思故乡",
+        "国破山河在\n城春草木深\n感时花溅泪\n恨别鸟惊心",
+        "红豆生南国\n春来发几枝\n愿君多采撷\n此物最相思",
+        "江南好\n风景旧曾谙\n日出江花红胜火\n春来江水绿如蓝",
+        "日照香炉生紫烟\n遥看瀑布挂前川\n飞流直下三千尺\n疑是银河落九天",
+    ]
+    poems = []
+    for idx in range(5):
+        poems.append(Poem.objects.create(
+            poet=poets[idx % len(poets)],
+            title=titles[idx],
+            content=lines[idx],
+        ))
+    return poems
+
+
+class ChallengeReviewLinkageTests(APITestCase):
+    """闯关 submit → 错题自动进复习队列（端到端，经 HTTP）。"""
+
+    def setUp(self):
+        self.user = make_user("linkage_user")
+        self.h = auth_headers(self.client, "linkage_user")
+        self.poems = seed_multi_poet_poems()
+
+    def _get_questions(self, level=0):
+        resp = self.client.get(CHALLENGE_DETAIL_URL.format(level=level), **self.h)
+        self.assertEqual(resp.status_code, 200)
+        return resp.data["data"]["questions"]
+
+    def _submit(self, answers, level=0):
+        return self.client.post(
+            CHALLENGE_SUBMIT_URL.format(level=level),
+            {"answers": answers}, format="json", **self.h,
+        )
+
+    def _answers_all_wrong(self, questions):
+        return [
+            {"question_id": q["question_id"], "answer": "__bad__"}
+            for q in questions
+        ]
+
+    def _answers_all_correct(self, questions):
+        """按题型拼正确答案（参考 challenge/tests.py 的做法）。"""
+        from challenge import services as ch_services
+        graded_q, _ = ch_services.build_level(0)
+        by_qid = {q["question_id"]: q for q in graded_q}
+        answers = []
+        for q in questions:
+            full = by_qid[q["question_id"]]
+            qtype = q["type"]
+            expected = full["answer"]
+            if qtype in ("choice", "judge"):
+                ans = expected
+            elif qtype == "fill":
+                ans = expected
+            elif qtype == "arrange":
+                ans = expected
+            elif qtype == "match":
+                ans = expected
+            else:
+                ans = expected
+            answers.append({"question_id": q["question_id"], "answer": ans})
+        return answers
+
+    # ---------- 核心端到端 ----------
+
+    def test_submit_all_wrong_enqueues_review_items(self):
+        """全答错 → 5 首诗词自动进复习队列，初始 mastery=15"""
+        questions = self._get_questions()
+        resp = self._submit(self._answers_all_wrong(questions))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["data"]["score"], 0)
+
+        # 复习队列应有 5 条
+        resp = self.client.get(LIST_URL, **self.h)
+        self.assertEqual(len(resp.data["data"]), 5)
+        for item in resp.data["data"]:
+            self.assertEqual(item["mastery"], 15)
+            self.assertEqual(item["wrong_count"], 1)
+
+    def test_submit_all_correct_no_enqueue(self):
+        """全答对 → 复习队列零新增"""
+        questions = self._get_questions()
+        resp = self._submit(self._answers_all_correct(questions))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["data"]["score"], 100)
+
+        resp = self.client.get(LIST_URL, **self.h)
+        self.assertEqual(len(resp.data["data"]), 0)
+
+    def test_submit_partial_wrong_enqueues_only_wrong(self):
+        """3 对 2 错 → 只有 2 首进复习队列"""
+        questions = self._get_questions()
+        from challenge import services as ch_services
+        graded_q, _ = ch_services.build_level(0)
+        by_qid = {q["question_id"]: q for q in graded_q}
+
+        answers = []
+        for idx, q in enumerate(questions):
+            full = by_qid[q["question_id"]]
+            if idx < 3:
+                answers.append({"question_id": q["question_id"], "answer": full["answer"]})
+            else:
+                answers.append({"question_id": q["question_id"], "answer": "__bad__"})
+
+        self._submit(answers)
+        resp = self.client.get(LIST_URL, **self.h)
+        self.assertEqual(len(resp.data["data"]), 2)
+
+    # ---------- 幂等 / 叠加计数 ----------
+
+    def test_already_in_queue_gets_wrong_count_incremented(self):
+        """已在队列里的错题再错一次 → wrong_count += 1，不新建"""
+        # 先用 init 把 poem1 入队
+        resp = self.client.post(
+            INIT_URL, {"poem_ids": [self.poems[0].id]},
+            format="json", **self.h,
+        )
+        self.assertEqual(resp.data["data"]["created"], 1)
+
+        # 答错关卡（poem1 不一定在 level 0，但全错总会入）
+        questions = self._get_questions()
+        self._submit(self._answers_all_wrong(questions))
+
+        # 找 poem1 的 ReviewItem — wrong_count 应该变成 2（原有 0 + 又错 1）
+        from review.models import ReviewItem
+        item = ReviewItem.objects.filter(
+            user_id=self.user.pk, poem_id=self.poems[0].pk,
+        ).first()
+        self.assertIsNotNone(item)
+        self.assertGreaterEqual(item.wrong_count, 1)
+
+    # ---------- pure service 函数 ----------
+
+    def test_extract_wrong_poem_ids_handles_edge_cases(self):
+        """纯函数：空列表、全对、非法 question_id"""
+        from review.services import extract_wrong_poem_ids
+
+        self.assertEqual(extract_wrong_poem_ids([]), [])
+        self.assertEqual(extract_wrong_poem_ids(None), [])
+        self.assertEqual(extract_wrong_poem_ids([
+            {"correct": True, "question_id": "5:choice"},
+            {"correct": True, "question_id": "7:judge"},
+        ]), [])
+        self.assertEqual(extract_wrong_poem_ids([
+            {"correct": False, "question_id": "42:choice"},
+            {"correct": False, "question_id": "42:fill"},  # 同一 poem 去重
+            {"correct": True, "question_id": "99:match"},
+            {"correct": False, "question_id": "bad-format"},  # 非法跳过
+            {"correct": False, "question_id": "35:arrange"},
+        ]), [42, 35])

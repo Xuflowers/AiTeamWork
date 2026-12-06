@@ -26,7 +26,7 @@
 禁止越界改动：M1/M5（shangfendaji）、M2（yefan123123）、M3（willow-yo）的目录不要动。
 ```
 
-### 🎯 shangfendaji —— M1 登录/注册 + M5 管理员/用户
+### 🎯 shangfendaji（副组长） —— M1 登录/注册 + M5 管理员/用户
 
 ```
 你在一个 Vue 3 + Django + MySQL 的古诗词 Web 平台项目中，我负责 M1 登录/注册 和 M5 管理员/用户 两个模块。
