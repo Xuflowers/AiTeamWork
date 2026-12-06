@@ -1,261 +1,239 @@
-<!--
-  M2 诗词库管理
-  负责人：yefan123123
-  规约：docs/渲染风格规约.md §6.3（左侧筛选 + 右侧卡片）+ §5.6 诗词卡片
-  接口：SPEC §4.2 #4 列表 / #5 新增 / #6 修改 / #7 删除 / #22 详情 / #23 批量导入（G12）
--->
 <template>
   <div class="page poem-library">
     <div class="page-head">
-      <h2>📜 {{ isAdmin ? '诗词库管理' : '诗词库' }}</h2>
-      <div class="head-actions">
-        <el-button v-if="isAdmin" type="primary" @click="openCreate">+ 新增诗词</el-button>
-        <el-button v-if="isAdmin" @click="importVisible = true">批量导入</el-button>
+      <h2 class="page-title">{{ pageTitle }}</h2>
+      <div v-if="isAdmin" class="head-actions">
+        <el-button type="primary" @click="openCreate">+ 新增诗词</el-button>
+        <el-button plain @click="importVisible = true">批量导入</el-button>
       </div>
     </div>
 
     <div class="library-body">
-      <!-- 左栏：筛选（§6.3）-->
-      <aside class="filter-panel">
-        <el-card>
-          <template #header>筛选</template>
+      <PoemFilterPanel
+        :filters="filters"
+        :poets="poets"
+        :tag-options="tagOptions"
+        :total="total"
+        :active-count="activeConditionCount"
+        @filter="setFilter"
+        @query="reload"
+        @reset="resetFilters"
+      />
 
-          <div class="filter-field">
-            <label class="filter-label">关键词</label>
-            <el-input
-              v-model="filters.keyword"
-              placeholder="标题或正文"
-              clearable
-              @keyup.enter="reload"
-              @clear="reload"
+      <section class="poem-list-wrap">
+        <!-- 错误态（A1）：接口失败时给出可重试的界面，而不是停在旧数据上装没事 -->
+        <el-result
+          v-if="error"
+          icon="error"
+          title="诗词列表加载失败"
+          :sub-title="error"
+          class="list-feedback"
+        >
+          <template #extra>
+            <el-button type="primary" plain @click="loadList">重新加载</el-button>
+          </template>
+        </el-result>
+
+        <!-- 空态（B4）：区分「库里还没有诗」与「筛选后没有结果」 -->
+        <template v-else-if="!loading && items.length === 0">
+          <el-empty v-if="hasActiveFilter" description="没有符合条件的诗词">
+            <el-button plain @click="resetFilters">清空筛选条件</el-button>
+          </el-empty>
+          <el-empty v-else :description="isAdmin ? '诗词库还是空的' : '诗词库暂无内容'">
+            <template v-if="isAdmin">
+              <el-button type="primary" @click="openCreate">新增第一首</el-button>
+              <el-button plain @click="importVisible = true">批量导入</el-button>
+            </template>
+          </el-empty>
+        </template>
+
+        <template v-else>
+          <div v-loading="loading" class="list-body">
+            <PoemCard
+              v-for="row in items"
+              :key="row.id"
+              :row="row"
+              :is-admin="isAdmin"
+              @open="openDetail"
+              @edit="openEdit"
+              @remove="confirmDelete"
             />
           </div>
 
-          <div class="filter-field">
-            <label class="filter-label">朝代</label>
-            <el-select v-model="filters.dynasty" placeholder="全部朝代" clearable @change="reload">
-              <el-option v-for="d in DYNASTY_OPTIONS" :key="d" :label="d" :value="d" />
-            </el-select>
-          </div>
-
-          <div class="filter-field">
-            <label class="filter-label">诗人</label>
-            <el-select v-model="filters.poet" placeholder="全部诗人" clearable filterable @change="reload">
-              <el-option v-for="p in poets" :key="p.id" :label="p.name" :value="p.id" />
-            </el-select>
-          </div>
-
-          <div class="filter-field">
-            <label class="filter-label">标签</label>
-            <el-select
-              v-model="filters.tag"
-              placeholder="如 思乡"
-              clearable
-              filterable
-              allow-create
-              default-first-option
-              @change="reload"
-            >
-              <el-option v-for="t in tagOptions" :key="t" :label="t" :value="t" />
-            </el-select>
-          </div>
-
-          <div class="filter-actions">
-            <el-button type="primary" @click="reload">查询</el-button>
-            <el-button @click="resetFilters">重置</el-button>
-          </div>
-        </el-card>
-
-        <p class="filter-summary">
-          共 <strong>{{ total }}</strong> 首
-          <span v-if="activeConditionCount"> · {{ activeConditionCount }} 个筛选条件</span>
-        </p>
-      </aside>
-
-      <!-- 右栏：卡片列表（§5.6）-->
-      <section class="poem-list-wrap" v-loading="loading">
-        <el-empty v-if="!loading && items.length === 0" description="没有符合条件的诗词" />
-
-        <article v-for="row in items" :key="row.id" class="poem-card" @click="openDetail(row)">
-          <header class="poem-head">
-            <div class="poem-head-main">
-              <h3 class="poem-title">{{ row.title }}</h3>
-              <p class="poem-meta">
-                {{ row.poet_name || '佚名' }}
-                <span v-if="row.dynasty" class="meta-sep">·</span>
-                <span v-if="row.dynasty">{{ row.dynasty }}</span>
-                <span class="meta-sep">·</span>
-                <span>{{ formatDateTime(row.updated_at) }}</span>
-              </p>
-            </div>
-            <div v-if="isAdmin" class="poem-actions" @click.stop>
-              <el-button size="small" @click="openEdit(row)">编辑</el-button>
-              <el-button size="small" type="danger" @click="confirmDelete(row)">删除</el-button>
-            </div>
-          </header>
-
-          <p v-if="row.content_preview" class="poem-content">{{ row.content_preview }}</p>
-
-          <div v-if="row.tags && row.tags.length" class="poem-tags" @click.stop>
-            <el-tag v-for="t in row.tags" :key="t" size="small">{{ t }}</el-tag>
-          </div>
-        </article>
-
-        <el-pagination
-          v-if="total > 0"
-          v-model:current-page="filters.page"
-          v-model:page-size="filters.size"
-          :page-sizes="[10, 20, 50]"
-          :total="total"
-          layout="total, sizes, prev, pager, next"
-          class="list-pagination"
-          @current-change="loadList"
-          @size-change="reload"
-        />
+          <el-pagination
+            v-if="total > 0"
+            v-model:current-page="filters.page"
+            v-model:page-size="filters.size"
+            class="list-pagination"
+            :total="total"
+            :page-sizes="[10, 20, 50]"
+            layout="total, sizes, prev, pager, next"
+            @current-change="loadList"
+            @size-change="reload"
+          />
+        </template>
       </section>
     </div>
 
-    <!-- 新增 / 编辑弹窗：接口 #5 / #6 -->
-    <el-dialog v-model="formVisible" :title="form.id ? '编辑诗词' : '新增诗词'" width="640px">
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="90px">
-        <el-form-item label="标题" prop="title">
-          <el-input v-model="form.title" placeholder="如：静夜思" />
-        </el-form-item>
-        <el-form-item label="诗人" prop="poet">
-          <el-select v-model="form.poet" placeholder="选择诗人（可留空）" clearable filterable style="width: 100%">
-            <el-option v-for="p in poets" :key="p.id" :label="`${p.name}（${p.dynasty}）`" :value="p.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="朝代">
-          <el-select v-model="form.dynasty" placeholder="留空则从诗人档案继承" clearable style="width: 100%">
-            <el-option v-for="d in DYNASTY_OPTIONS" :key="d" :label="d" :value="d" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="正文" prop="content">
-          <el-input v-model="form.content" type="textarea" :rows="5" placeholder="诗词正文，换行可直接回车" />
-        </el-form-item>
-        <el-form-item label="译文">
-          <el-input v-model="form.translation" type="textarea" :rows="3" />
-        </el-form-item>
-        <el-form-item label="赏析">
-          <el-input v-model="form.appreciation" type="textarea" :rows="3" />
-        </el-form-item>
-        <el-form-item label="标签">
-          <el-select
-            v-model="form.tags"
-            multiple
-            filterable
-            allow-create
-            default-first-option
-            placeholder="回车创建标签，如 思乡 / 五言绝句"
-            style="width: 100%"
-          >
-            <el-option v-for="t in tagOptions" :key="t" :label="t" :value="t" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="formVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submitForm">保存</el-button>
-      </template>
-    </el-dialog>
+    <PoemFormDialog
+      v-model="formVisible"
+      :mode="formMode"
+      :initial="formInitial"
+      :poets="poets"
+      :tag-options="tagOptions"
+      @saved="afterSaved"
+    />
 
-    <!-- 详情弹窗：接口 #22（普通用户也能看） -->
-    <el-dialog v-model="detailVisible" :title="detail.title" width="620px">
-      <p class="detail-meta">
-        {{ detail.poet_name || '佚名' }}
-        <el-tag v-if="detail.dynasty" size="small" style="margin-left: 6px">{{ detail.dynasty }}</el-tag>
-      </p>
-      <pre class="detail-content">{{ detail.content }}</pre>
-      <template v-if="detail.translation">
-        <h4>译文</h4>
-        <p class="detail-text">{{ detail.translation }}</p>
-      </template>
-      <template v-if="detail.appreciation">
-        <h4>赏析</h4>
-        <p class="detail-text">{{ detail.appreciation }}</p>
-      </template>
-    </el-dialog>
+    <PoemDetailDialog
+      v-model="detailVisible"
+      :poem="detail"
+      :loading="detailLoading"
+      :index="detailIndex"
+      :total="total"
+      :has-prev="canPrev"
+      :has-next="canNext"
+      @prev="goPrev"
+      @next="goNext"
+    />
 
-    <!-- 批量导入弹窗：G12 / 接口 #23 -->
-    <el-dialog v-model="importVisible" title="批量导入诗词" width="560px">
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        title="支持 .json 与 .csv；标题 + 正文完全相同的条目会被跳过"
-        style="margin-bottom: 12px"
-      />
-      <p class="import-hint">CSV 表头：title,content,dynasty,poet_name,translation,appreciation,tags（tags 用竖线分隔）</p>
-      <el-upload
-        drag
-        :auto-upload="false"
-        :limit="1"
-        accept=".json,.csv"
-        :on-change="onFileChange"
-        :on-remove="() => (importFile = null)"
-      >
-        <div class="upload-slot">把 .json 或 .csv 文件拖到这里，或点击选择</div>
-      </el-upload>
-      <template #footer>
-        <el-button @click="importVisible = false">取消</el-button>
-        <el-button type="primary" :loading="importing" :disabled="!importFile" @click="doImport">开始导入</el-button>
-      </template>
-    </el-dialog>
+    <PoemImportDialog
+      v-model="importVisible"
+      :importing="importing"
+      @update:importing="importing = $event"
+      @imported="afterImported"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+/**
+ * M2 诗词库管理 —— 页面容器
+ * 负责人：yefan123123
+ *
+ * 本文件只做编排：取数、筛选状态、URL 同步、跨页游走。
+ * 视图拆给了下面四个组件（B12），样式规约见 docs/渲染风格规约.md §6.3 与 §5.6。
+ *
+ * 接口：#4 列表 / #5 新增 / #6 更新 / #7 删除 / #22 详情 / #23 批量导入
+ */
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import {
   fetchPoemList,
   fetchPoemDetail,
-  createPoem,
-  updatePoem,
   deletePoem,
-  importPoemsByFile,
   fetchPoetOptions,
-  DYNASTY_OPTIONS,
 } from '@/api/poems'
+import { DEFAULT_SIZE, readFiltersFromUrl, writeFiltersToUrl } from './poem-url-sync'
+import PoemFilterPanel from './components/PoemFilterPanel.vue'
+import PoemCard from './components/PoemCard.vue'
+import PoemFormDialog from './components/PoemFormDialog.vue'
+import PoemDetailDialog from './components/PoemDetailDialog.vue'
+import PoemImportDialog from './components/PoemImportDialog.vue'
 
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.user?.role === 'ADMIN')
+const pageTitle = computed(() => (isAdmin.value ? '诗词库管理' : '诗词库'))
 
-const loading = ref(false)
+/* ---------- 列表状态 ---------- */
+const filters = reactive({
+  keyword: '',
+  dynasty: '',
+  poet: '',
+  tag: '',
+  page: 1,
+  size: DEFAULT_SIZE,
+})
+
 const items = ref([])
 const total = ref(0)
-const poets = ref([])
-const tagOptions = ref(['思乡', '送别', '咏月', '边塞', '田园', '豪放', '婉约', '五言绝句', '七言律诗', '宋词'])
+const loading = ref(false)
+/** 加载失败的说明，非空即渲染错误态 */
+const error = ref('')
 
-const filters = reactive({ keyword: '', dynasty: '', poet: '', tag: '', page: 1, size: 10 })
+const poets = ref([])
+
+/** 标签选项：内置常用标签 + 当前结果里出现过的标签，避免手打出的脏数据继续扩散 */
+const BASE_TAGS = ['思乡', '送别', '咏月', '边塞', '田园', '豪放', '婉约', '五言绝句', '七言律诗', '宋词']
+const tagOptions = computed(() => {
+  const seen = new Set(BASE_TAGS)
+  items.value.forEach((row) => {
+    ;(row.tags || []).forEach((tag) => seen.add(tag))
+  })
+  return [...seen]
+})
 
 const activeConditionCount = computed(
-  () => [filters.keyword, filters.dynasty, filters.poet, filters.tag].filter(Boolean).length
+  () => ['keyword', 'dynasty', 'poet', 'tag'].filter((key) => String(filters[key] || '').trim()).length,
 )
+const hasActiveFilter = computed(() => activeConditionCount.value > 0)
 
-function formatDateTime(value) {
-  if (!value) return '-'
-  const d = new Date(value)
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+/**
+ * 把 axios / 后端错误转成一句中文。
+ * request.js 的拦截器已经把统一错误体的 message 弹成 toast 了，但它 reject 的是
+ * 原始 axios error，err.message 是「Request failed with status code 404」这类英文，
+ * 直接塞进 el-result 的 sub-title 会很突兀。
+ */
+function describeError(err) {
+  const status = err?.response?.status
+  const code = err?.response?.data?.code
+  const serverMessage = err?.response?.data?.message
+  if (serverMessage && /[\u4e00-\u9fa5]/.test(serverMessage)) return serverMessage
+  if (code === 40401) return '这部分内容已经不在了，请刷新后重试'
+  if (status === 401) return '登录状态已失效，请重新登录'
+  if (status === 403) return '当前账号没有查看诗词库的权限'
+  if (status === 404) return '请求的接口不存在，请确认后端已启动并是最新版本'
+  if (status >= 500) return '后端服务异常，请稍后重试'
+  if (err?.code === 'ECONNABORTED') return '请求超时，请检查后端是否已启动'
+  if (!status) return '无法连接后端服务，请确认后端已启动（默认 8000 端口）'
+  return err?.message || '加载失败，请稍后重试'
+}
+
+/* ---------- 取数 ---------- */
+function buildParams() {
+  const params = { page: filters.page, size: filters.size }
+  const keyword = filters.keyword.trim()
+  if (keyword) params.keyword = keyword
+  if (filters.dynasty) params.dynasty = filters.dynasty
+  if (filters.poet) params.poet = filters.poet
+  if (filters.tag) params.tag = filters.tag
+  return params
 }
 
 async function loadList() {
   loading.value = true
+  error.value = ''
   try {
-    const params = { page: filters.page, size: filters.size }
-    if (filters.keyword) params.keyword = filters.keyword
-    if (filters.dynasty) params.dynasty = filters.dynasty
-    if (filters.poet) params.poet = filters.poet
-    if (filters.tag) params.tag = filters.tag
-    const data = await fetchPoemList(params)
+    const data = await fetchPoemList(buildParams())
     items.value = data.list || []
     total.value = data.total || 0
+
+    // 删到当前页空了但总数还在：自动退一页重取
+    if (items.value.length === 0 && total.value > 0 && filters.page > 1) {
+      filters.page -= 1
+      await loadList()
+      return
+    }
+    syncUrl()
+  } catch (err) {
+    // 提示条已由 request.js 拦截器弹出，这里只把界面切到错误态，不再重复弹 toast
+    error.value = describeError(err)
+    items.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }
+}
+
+function syncUrl() {
+  writeFiltersToUrl(filters)
+}
+
+function setFilter({ key, value }) {
+  if (!(key in filters)) return
+  filters[key] = value
+  filters.page = 1
+  loadList()
 }
 
 function reload() {
@@ -264,229 +242,234 @@ function reload() {
 }
 
 function resetFilters() {
-  Object.assign(filters, { keyword: '', dynasty: '', poet: '', tag: '', page: 1 })
+  filters.keyword = ''
+  filters.dynasty = ''
+  filters.poet = ''
+  filters.tag = ''
+  filters.page = 1
   loadList()
 }
 
 async function loadPoets() {
   try {
     poets.value = await fetchPoetOptions()
-  } catch (e) {
+  } catch {
     poets.value = []
   }
 }
 
-// ---------- 新增 / 编辑 ----------
-const formVisible = ref(false)
-const saving = ref(false)
-const formRef = ref(null)
-const form = reactive({
-  id: null, title: '', poet: null, dynasty: '', content: '',
-  translation: '', appreciation: '', tags: [],
-})
-const rules = {
-  title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
-  content: [{ required: true, message: '请输入诗词正文', trigger: 'blur' }],
-}
-
-function resetForm() {
-  Object.assign(form, {
-    id: null, title: '', poet: null, dynasty: '', content: '',
-    translation: '', appreciation: '', tags: [],
-  })
-  formRef.value?.clearValidate()
-}
-
-function openCreate() {
-  resetForm()
-  formVisible.value = true
-}
-
-async function openEdit(row) {
-  // 列表接口只带预览，编辑要整条记录，所以先查一次详情
-  resetForm()
-  Object.assign(form, {
-    id: row.id,
-    title: row.title,
-    poet: row.poet,
-    dynasty: row.dynasty || '',
-    content: '',
-    translation: '',
-    appreciation: '',
-    tags: [...(row.tags || [])],
-  })
-  try {
-    const full = await fetchPoemDetail(row.id)
-    Object.assign(form, {
-      content: full.content || '',
-      translation: full.translation || '',
-      appreciation: full.appreciation || '',
-    })
-  } catch (e) {
-    ElMessage.warning('已加载列表信息，正文请按需补齐')
-  }
-  formVisible.value = true
-}
-
-async function submitForm() {
-  await formRef.value.validate()
-  saving.value = true
-  const payload = {
-    title: form.title,
-    content: form.content,
-    poet: form.poet || null,
-    dynasty: form.dynasty || '',
-    translation: form.translation || '',
-    appreciation: form.appreciation || '',
-    tags: form.tags || [],
-  }
-  try {
-    if (form.id) {
-      await updatePoem(form.id, payload)
-      ElMessage.success('修改成功')
-    } else {
-      await createPoem(payload)
-      ElMessage.success('新增成功')
-    }
-    formVisible.value = false
-    await Promise.all([loadList(), loadPoets()])
-  } finally {
-    saving.value = false
-  }
-}
-
-// ---------- 详情 ----------
+/* ---------- 详情（B7：上一首 / 下一首） ---------- */
 const detailVisible = ref(false)
-const detail = ref({})
+const detailLoading = ref(false)
+const detail = ref(null)
+
+const detailIndex = computed(() => {
+  if (!detail.value?.id) return 0
+  const idx = items.value.findIndex((row) => row.id === detail.value.id)
+  return idx < 0 ? 0 : idx + 1
+})
+const canPrev = computed(() => detailIndex.value > 1 || filters.page > 1)
+const canNext = computed(() => {
+  const totalPages = Math.ceil(total.value / filters.size)
+  return detailIndex.value > 0 && (detailIndex.value < items.value.length || filters.page < totalPages)
+})
 
 async function openDetail(row) {
-  try {
-    detail.value = await fetchPoemDetail(row.id)
-  } catch (e) {
-    detail.value = row
-  }
   detailVisible.value = true
+  detail.value = row
+  detailLoading.value = true
+  try {
+    const full = await fetchPoemDetail(row.id)
+    detail.value = full
+  } catch {
+    // 详情接口失败时先展示列表里的摘要字段，正文区会显示原文提示
+  } finally {
+    detailLoading.value = false
+  }
 }
 
-// ---------- 删除（需求 F4：二次确认 + 关联记录兜底）----------
+async function goPrev() {
+  const idx = detailIndex.value - 1
+  if (idx > 0) {
+    openDetail(items.value[idx - 1])
+    return
+  }
+  if (filters.page > 1) {
+    filters.page -= 1
+    await loadList()
+    if (items.value.length) openDetail(items.value[items.value.length - 1])
+  }
+}
+
+async function goNext() {
+  const idx = detailIndex.value - 1
+  if (idx >= 0 && idx < items.value.length - 1) {
+    openDetail(items.value[idx + 1])
+    return
+  }
+  const totalPages = Math.ceil(total.value / filters.size)
+  if (filters.page < totalPages) {
+    filters.page += 1
+    await loadList()
+    if (items.value.length) openDetail(items.value[0])
+  }
+}
+
+/* ---------- 新增 / 编辑 ---------- */
+const formVisible = ref(false)
+const formMode = ref('create')
+const formInitial = ref(null)
+
+function openCreate() {
+  formMode.value = 'create'
+  formInitial.value = null
+  formVisible.value = true
+}
+
+/**
+ * 编辑（A2）：先把完整正文取到再开表单。
+ * 取不到就不开，避免用户在空正文上点保存把原文覆盖掉。
+ */
+async function openEdit(row) {
+  try {
+    const full = await fetchPoemDetail(row.id)
+    formMode.value = 'edit'
+    formInitial.value = full
+    formVisible.value = true
+  } catch (err) {
+    ElMessage.error(err?.message || '无法加载这首诗词的完整内容，请稍后重试')
+  }
+}
+
+function afterSaved() {
+  loadList()
+  loadPoets()
+}
+
+/* ---------- 删除（A3） ---------- */
 async function confirmDelete(row) {
   try {
     await ElMessageBox.confirm(
-      `确定删除《${row.title}》吗？删除后不可恢复，关联的闯关与复习记录会一并清理。`,
+      `确定删除《${row.title}》吗？删除后不可恢复；已生成的复习记录会一并清理。闯关关卡按诗词数量生成，删除后关卡数可能变少。`,
       '删除确认',
-      { type: 'warning', confirmButtonText: '确定删除', cancelButtonText: '取消' }
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
     )
-  } catch (e) {
+  } catch {
     return // 用户取消
   }
-  const result = await deletePoem(row.id)
-  const removed = result?.deleted_review_items || 0
-  ElMessage.success(
-    removed ? `已删除《${row.title}》，同时移除 ${removed} 条复习记录` : `已删除《${row.title}》`
-  )
-  if (items.value.length === 1 && filters.page > 1) filters.page -= 1
-  await loadList()
+
+  try {
+    const result = await deletePoem(row.id)
+    const count = result?.deleted_review_items ?? 0
+    ElMessage.success(count > 0 ? `已删除，同时清理 ${count} 条复习记录` : '已删除')
+
+    // 删的是本页最后一条且不在第一页时退一页；失败也不影响后续刷新
+    if (items.value.length === 1 && filters.page > 1) filters.page -= 1
+    await loadList()
+  } catch {
+    // 失败提示由拦截器弹出；这里保持当前页，让用户能重试
+  }
 }
 
-// ---------- 批量导入 G12 ----------
+/* ---------- 批量导入 ---------- */
 const importVisible = ref(false)
 const importing = ref(false)
-const importFile = ref(null)
 
-function onFileChange(file) {
-  importFile.value = file.raw
+/** 导入结果里的标题来自用户上传的文件，拼进 HTML 前必须转义 */
+function escapeHtml(text) {
+  const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+  return String(text).replace(/[&<>"']/g, (ch) => map[ch])
 }
 
-async function doImport() {
-  importing.value = true
-  try {
-    const result = await importPoemsByFile(importFile.value)
-    const msg = `导入完成：新增 ${result.created} 条，跳过重复 ${result.skipped} 条，失败 ${result.failed} 条`
-    ElMessage.success(msg)
-    if (result.errors?.length) {
-      ElMessageBox.alert(
-        result.errors.map((e) => `第 ${e.index} 条 ${e.title || ''}：${e.reason}`).join('\n'),
-        '以下条目未能导入',
-        { type: 'warning' }
-      )
-    }
-    importVisible.value = false
-    importFile.value = null
-    reload()
-    await loadPoets()
-  } finally {
-    importing.value = false
+function afterImported(result) {
+  const created = result?.created ?? result?.success_count ?? 0
+  const skipped = result?.skipped ?? result?.skipped_count ?? 0
+  const failed = result?.failed ?? result?.failed_count ?? 0
+  const sameTitle = result?.same_title ?? []
+  const lines = [`成功导入 ${created} 首`]
+  if (skipped) lines.push(`跳过重复 ${skipped} 首`)
+  if (failed) lines.push(`失败 ${failed} 首`)
+
+  // 同名不同正文不算重复（同一诗题下确有不同作品），但要提醒可能录重了
+  let tip = ''
+  if (sameTitle.length) {
+    const names = sameTitle.slice(0, 5).map((t) => `《${escapeHtml(t)}》`).join('、')
+    const more = sameTitle.length > 5 ? ` 等 ${sameTitle.length} 首` : ''
+    tip = `这些标题库里已经存在：${names}${more}，请确认是否录重了。`
   }
+
+  if (!tip) {
+    ElMessageBox.alert(lines.join('，'), '导入完成', { confirmButtonText: '知道了' }).catch(() => {})
+  } else {
+    // 只有带提醒时才用 HTML，标题已转义
+    ElMessageBox.alert(
+      `<div>${escapeHtml(lines.join('，'))}。<p style="margin:8px 0 0;color:#b88230">${tip}</p></div>`,
+      '导入完成',
+      { confirmButtonText: '知道了', dangerouslyUseHTMLString: true },
+    ).catch(() => {})
+  }
+
+  loadList()
+  loadPoets()
+}
+
+/* ---------- 生命周期 ---------- */
+function onPopState() {
+  const next = readFiltersFromUrl(window.location.search)
+  Object.assign(filters, next)
+  loadList()
 }
 
 onMounted(() => {
+  // B6：刷新 / 后退都能回到同一批筛选结果
+  Object.assign(filters, readFiltersFromUrl(window.location.search))
   loadList()
   loadPoets()
+  window.addEventListener('popstate', onPopState)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('popstate', onPopState)
 })
 </script>
 
-<!-- 颜色/字体一律引用 tokens，不在 SFC 里硬编码（规约 §2.3 / §9.4）-->
-<style lang="scss" scoped>
+<style scoped lang="scss">
 .page {
   max-width: $content-max;
   margin: 0 auto;
-  padding: 24px 16px;
+  padding: $spacing-xl $spacing-base;
 }
 
 .page-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  gap: $spacing-base;
+  margin-bottom: $spacing-base;
 }
 
-// ---- 双栏骨架（§6.3）----
+.page-title {
+  margin: 0;
+  font-family: $font-song;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--el-color-primary-dark-2);
+  letter-spacing: 2px;
+}
+
+.head-actions {
+  display: flex;
+  gap: $spacing-sm;
+}
+
+.head-actions :deep(.el-button) {
+  margin-left: 0;
+}
+
 .library-body {
   display: flex;
   align-items: flex-start;
   gap: $spacing-base;
-}
-
-.filter-panel {
-  width: 220px;
-  flex: none;
-  position: sticky;
-  top: 16px;
-}
-
-.filter-field {
-  margin-bottom: $spacing-base;
-
-  .filter-label {
-    display: block;
-    font-size: 12px;
-    color: $text-secondary;
-    margin-bottom: 6px;
-    letter-spacing: 0.5px;
-  }
-
-  :deep(.el-select) { width: 100%; }
-}
-
-.filter-actions {
-  display: flex;
-  gap: $spacing-sm;
-  padding-top: $spacing-md;
-  border-top: 1px dashed $border-basic;
-
-  :deep(.el-button) { flex: 1; margin-left: 0; }
-}
-
-.filter-summary {
-  font-size: 12px;
-  color: $text-secondary;
-  text-align: center;
-  margin: $spacing-md 0 0;
-
-  strong {
-    color: $primary;
-    font-weight: 700;
-  }
 }
 
 .poem-list-wrap {
@@ -494,129 +477,51 @@ onMounted(() => {
   min-width: 0;
 }
 
-// ---- 诗词卡片（§5.6）----
-.poem-card {
-  position: relative;
-  background: $card-bg;
-  border: 1px solid $border-basic;
-  border-radius: $radius-card;
-  padding: 14px 18px;
-  margin-bottom: $spacing-md;
-  cursor: pointer;
-  transition: all 0.25s ease;
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: $radius-card;
-    background-image: radial-gradient(circle at 1px 1px, rgba(139, 69, 19, 0.03) 1px, transparent 0);
-    background-size: 4px 4px;
-    pointer-events: none;
-  }
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(139, 69, 19, 0.1);
-    border-color: var(--el-color-primary-light-3);
-  }
-
-  .poem-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: $spacing-base;
-  }
-
-  .poem-head-main { min-width: 0; }
-
-  .poem-title {
-    font-family: $font-song;
-    font-size: 17px;
-    font-weight: 700;
-    color: var(--el-color-primary-dark-2);
-    margin: 0 0 4px;
-    letter-spacing: 0.5px;
-  }
-
-  .poem-meta {
-    font-size: 12px;
-    color: $text-secondary;
-    margin: 0 0 10px;
-
-    // 分隔点用次级文字色，不用边框色（#d4c4ac 在白底上只有 1.7:1，看不见）；
-    // 也不能加 opacity，半透明叠白后同样掉到 3:1 以下。
-    .meta-sep {
-      margin: 0 4px;
-      color: $text-secondary;
-    }
-  }
-
-  .poem-content {
-    font-family: $font-kai;
-    font-size: 15px;
-    color: $text-primary;
-    line-height: 1.9;
-    letter-spacing: 1px;
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .poem-tags {
-    margin-top: 10px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .poem-actions {
-    flex: none;
-    display: flex;
-    gap: 6px;
-
-    :deep(.el-button) { margin-left: 0; }
-  }
+.list-feedback {
+  padding: $spacing-2xl 0;
 }
 
 .list-pagination {
+  display: flex;
   justify-content: flex-end;
   margin-top: $spacing-lg;
 }
 
-// ---- 详情弹窗 ----
-.detail-meta {
-  color: $text-secondary;
-  margin-bottom: $spacing-sm;
+/* B2：窄屏单列，筛选面板改为可折叠的整宽区块 */
+@media (max-width: 900px) {
+  .page {
+    padding: $spacing-base $spacing-md;
+  }
+
+  .page-head {
+    flex-wrap: wrap;
+  }
+
+  .page-title {
+    font-size: 19px;
+  }
+
+  .library-body {
+    flex-direction: column;
+    gap: $spacing-md;
+  }
+
+  .poem-list-wrap {
+    width: 100%;
+  }
+
+  .list-pagination {
+    justify-content: center;
+  }
 }
 
-.detail-content {
-  white-space: pre-wrap;
-  font-family: $font-kai;
-  // 规约 §3.2「Poem 诗词正文」= 15px，全站诗词正文统一这一档，不再单开 16px
-  font-size: 15px;
-  line-height: 1.9;
-  letter-spacing: 1px;
-  background: $page-bg;
-  border-left: 3px solid $primary-light;
-  padding: 12px 16px;
-  border-radius: $radius-base;
-  margin: 0;
-}
+@media (max-width: 600px) {
+  .head-actions {
+    width: 100%;
+  }
 
-.detail-text {
-  line-height: 1.8;
-  color: $text-regular;
-}
-
-.import-hint {
-  color: $text-secondary;
-  font-size: 13px;
-}
-
-.upload-slot {
-  color: $text-secondary;
-  line-height: 60px;
+  .head-actions :deep(.el-button) {
+    flex: 1;
+  }
 }
 </style>

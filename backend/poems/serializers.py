@@ -78,16 +78,38 @@ class PoemImportSerializer(serializers.Serializer):
     """G12 批量导入 —— 单条校验用
 
     一条诗词的最小信息：title + content；poet 可以写 poet_id，也可以写 poet_name（按名字找，找不到就建）。
+
+    与手工新增（PoemDetailSerializer）共用同一套朝代选项：早先这里是裸 CharField，
+    导入能塞进「宋朝」这种 options 里没有的值，和 POST /api/v1/poems 的校验口径不一致，
+    脏数据会从导入这条缝进来并污染朝代筛选。现改为 ChoiceField，与模型 choices 同源。
     """
 
     title = serializers.CharField(max_length=200)
     content = serializers.CharField()
-    dynasty = serializers.CharField(max_length=20, required=False, allow_blank=True, default='')
+    dynasty = serializers.ChoiceField(
+        choices=Poet.Dynasties.choices,
+        required=False,
+        allow_blank=True,
+        default='',
+    )
     poet_id = serializers.IntegerField(required=False, allow_null=True)
     poet_name = serializers.CharField(max_length=50, required=False, allow_blank=True, default='')
     translation = serializers.CharField(required=False, allow_blank=True, default='')
     appreciation = serializers.CharField(required=False, allow_blank=True, default='')
     tags = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+
+    #: 这些字段写成空串时按「没填」处理。
+    #: CSV 里留空的单元格会被解析成 ''，而 poet_id 是 IntegerField —— 早先 '' 不被剔除，
+    #: 整行直接报「请填写合法的整数值」，用户按提示做模板反而踩坑。
+    BLANK_AS_MISSING = ('poet_id', 'poet_name', 'dynasty', 'translation', 'appreciation')
+
+    def to_internal_value(self, data):
+        cleaned = dict(data)
+        for key in self.BLANK_AS_MISSING:
+            value = cleaned.get(key)
+            if value is None or (isinstance(value, str) and not value.strip()):
+                cleaned.pop(key, None)
+        return super().to_internal_value(cleaned)
 
 
 class PoemImportResultSerializer(serializers.Serializer):

@@ -79,14 +79,32 @@ export function importPoemsByJson(items) {
 
 /**
  * 诗人下拉选项（复用 M6 已实现的 GET /api/v1/poets）
- * 注意：poets 接口是 DRF 分页格式 {count, next, previous, results}，
- * request.js 的拦截器对不含数字 code 的响应原样返回 res.data，所以这里要取 results。
+ *
+ * 后端 backend/poets/views.py:33-70 的分页约定（经 request.js 拦截器解包后）：
+ *   { list, total, page, page_size, pages }
+ * 两个容易踩的点：
+ *   1) 分页参数名是 page_size，不是 size；服务端 min(page_size, 50) 硬顶 50 条
+ *   2) 列表字段名是 list，不是 DRF 默认的 results
+ * 诗人总数可能超过 50，这里循环翻页取全；POET_MAX_PAGES 兜底，
+ * 防止后端 pages 异常（如 0 或极大值）拖死页面。
  */
-export function fetchPoetOptions(params = { size: 200 }) {
-  return request.get('/poets', { params }).then((res) => {
-    if (Array.isArray(res)) return res
-    return res?.results || []
-  })
+const POET_PAGE_SIZE = 50
+const POET_MAX_PAGES = 10
+
+export async function fetchPoetOptions() {
+  const all = []
+  for (let page = 1; page <= POET_MAX_PAGES; page += 1) {
+    const res = await request.get('/poets', {
+      params: { page, page_size: POET_PAGE_SIZE },
+    })
+    // 兼容后端将来直接返回裸数组
+    if (Array.isArray(res)) return all.concat(res)
+    const chunk = res?.list || res?.results || []
+    all.push(...chunk)
+    const pages = Number(res?.pages) || 0
+    if (chunk.length < POET_PAGE_SIZE || page >= pages) break
+  }
+  return all
 }
 
 /** 朝代枚举 —— 与后端 poets.models.Poet.Dynasties 保持一致 */

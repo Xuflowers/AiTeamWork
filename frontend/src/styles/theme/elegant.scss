@@ -201,6 +201,18 @@
       box-shadow: 0 4px 10px rgba(139,69,19,0.2);
     }
   }
+  // plain 主按钮：上面 &--primary 的实心底色会盖掉 EP 的浅底，
+  // 变成「棕底棕字」1:1，必须单独把底色还原成透明。
+  &--primary.is-plain {
+    background: transparent;
+    border-color: #8b4513;
+    color: #8b4513;
+    &:hover {
+      background: #f3ebe0;
+      border-color: #a0522d;
+      color: #6e3510;
+    }
+  }
   &:not(.el-button--primary):not(.el-button--text) {
     background: #fff;
     border-color: #8b4513;
