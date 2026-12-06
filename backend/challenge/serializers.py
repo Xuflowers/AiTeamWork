@@ -191,3 +191,46 @@ class GradedResultSerializer(serializers.Serializer):
         })
         serializer.is_valid(raise_exception=True)
         return serializer.data
+
+
+class ChallengeRecordSerializer(serializers.Serializer):
+    """单条闯关成绩记录"""
+
+    level_index = serializers.IntegerField(min_value=0)
+    score = serializers.IntegerField(min_value=0)
+    max_score = serializers.IntegerField(min_value=1)
+    passed = serializers.BooleanField()
+    created_at = serializers.DateTimeField()
+    updated_at = serializers.DateTimeField()
+
+
+class RecordsListSerializer(serializers.Serializer):
+    """GET /api/v1/challenge/records 响应体 data"""
+
+    list = ChallengeRecordSerializer(many=True)
+    total = serializers.IntegerField(min_value=0)
+    passed_count = serializers.IntegerField(min_value=0)
+    best_score = serializers.IntegerField(min_value=0)
+
+    @classmethod
+    def build(cls, records):
+        items = [
+            {
+                'level_index': record.level_index,
+                'score': record.score,
+                'max_score': record.max_score,
+                # 通关状态由分数推导，与关卡列表保持同一口径
+                'passed': record.score >= services.PASS_SCORE,
+                'created_at': record.created_at,
+                'updated_at': record.updated_at,
+            }
+            for record in records
+        ]
+        serializer = cls(data={
+            'list': items,
+            'total': len(items),
+            'passed_count': sum(1 for item in items if item['passed']),
+            'best_score': max((item['score'] for item in items), default=0),
+        })
+        serializer.is_valid(raise_exception=True)
+        return serializer.data

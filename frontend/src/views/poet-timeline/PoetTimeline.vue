@@ -4,8 +4,9 @@
   规约：docs/渲染风格规约.md §6.7 页面布局 + §5.7 时间线
 -->
 <template>
+  <!-- 页面整体：禁滚动 + 固定视口高度 -->
   <div class="page poet-timeline-page">
-    <h2>📜 诗人生平时间线</h2>
+    <h2 class="page-title">📜 诗人生平时间线</h2>
 
     <!-- 筛选条 -->
     <div class="filter-bar">
@@ -31,11 +32,14 @@
       </el-select>
     </div>
 
+    <!-- 两栏：固定高度，不溢出页面 -->
     <el-row :gutter="16" class="content-row">
-      <!-- 左侧：诗人列表（§6.7 + §5.6）---->
-      <el-col :span="8">
-        <el-card>
-          <template #header>诗人 · {{ poets.length }}</template>
+      <!-- 左侧：诗人列表（固定高度 + 内部滚动）-->
+      <el-col :span="8" class="col-fixed">
+        <el-card class="side-card">
+          <template #header>
+            诗人 · {{ pagination.total }}
+          </template>
           <div v-if="poets.length === 0 && !loading" class="empty-wrap">
             <el-empty description="暂无诗人数据" />
           </div>
@@ -54,15 +58,15 @@
                   （{{ p.birth_year || '?' }}–{{ p.death_year || '?' }}）
                 </span>
               </div>
-              <div v-if="p.bio" class="poet-bio">{{ p.bio.slice(0, 40) }}{{ p.bio.length > 40 ? '…' : '' }}</div>
+              <div v-if="p.bio" class="poet-bio">{{ p.bio.slice(0, 30) }}{{ p.bio.length > 30 ? '…' : '' }}</div>
             </div>
           </div>
         </el-card>
       </el-col>
 
-      <!-- 右侧：时间线（§5.7）---->
-      <el-col :span="16">
-        <el-card v-if="currentPoet">
+      <!-- 右侧：诗人详情（固定高度 + 内部滚动）-->
+      <el-col :span="16" class="col-fixed">
+        <el-card v-if="currentPoet" class="detail-card">
           <template #header>
             <div class="poet-detail-header">
               <span class="pd-name">{{ currentPoet.name }}</span>
@@ -72,25 +76,29 @@
             </div>
           </template>
 
-          <p v-if="currentPoet.bio" class="poet-bio-full">{{ currentPoet.bio }}</p>
+          <div class="detail-scroll">
+            <p v-if="currentPoet.bio" class="poet-bio-full">{{ currentPoet.bio }}</p>
 
-          <el-timeline v-if="currentPoet.events && currentPoet.events.length">
-            <el-timeline-item
-              v-for="ev in currentPoet.events"
-              :key="ev.id"
-              :timestamp="ev.year + ' 年'"
-              placement="top"
-            >
-              <div class="timeline-event">
-                <div class="ev-title">{{ ev.title }}</div>
-                <div v-if="ev.description" class="ev-desc">{{ ev.description }}</div>
-              </div>
-            </el-timeline-item>
-          </el-timeline>
-          <div v-else class="empty-wrap"><el-empty description="暂无生平事件" /></div>
+            <el-timeline v-if="currentPoet.events && currentPoet.events.length">
+              <el-timeline-item
+                v-for="ev in currentPoet.events"
+                :key="ev.id"
+                :timestamp="ev.year + ' 年'"
+                placement="top"
+              >
+                <div class="timeline-event">
+                  <div class="ev-title">{{ ev.title }}</div>
+                  <div v-if="ev.description" class="ev-desc">{{ ev.description }}</div>
+                </div>
+              </el-timeline-item>
+            </el-timeline>
+            <div v-else class="empty-wrap"><el-empty description="暂无生平事件" /></div>
+          </div>
         </el-card>
-        <el-card v-else>
-          <el-empty description="← 请从左侧选择一位诗人" />
+        <el-card v-else class="detail-card">
+          <div class="empty-wrap">
+            <el-empty description="← 请从左侧选择一位诗人" />
+          </div>
         </el-card>
       </el-col>
     </el-row>
@@ -98,7 +106,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import request from '@/api/request'
 
 const poets = ref([])
@@ -107,13 +115,33 @@ const keyword = ref('')
 const selectedDynasty = ref('')
 const loading = ref(false)
 
+// 侧栏状态（全量加载 + 内部滚动，不用分页）
+const pagination = reactive({
+  page: 1,
+  page_size: 1000,  // 全量加载，侧栏内部滚动
+  total: 0,
+  pages: 0,
+})
+
 async function loadPoets() {
   loading.value = true
-  const params = {}
-  if (keyword.value) params.keyword = keyword.value
-  if (selectedDynasty.value) params.dynasty = selectedDynasty.value
+  const params = {
+    page: pagination.page,
+    page_size: pagination.page_size,
+  }
+  if (keyword.value) {
+    params.keyword = keyword.value
+    pagination.page = 1
+  }
+  if (selectedDynasty.value) {
+    params.dynasty = selectedDynasty.value
+    pagination.page = 1
+  }
   try {
-    poets.value = await request.get('/poets/', { params })
+    const data = await request.get('/poets/', { params })
+    poets.value = data.list || []
+    pagination.total = data.total || 0
+    pagination.pages = data.pages || 0
   } finally {
     loading.value = false
   }
@@ -128,22 +156,81 @@ onMounted(loadPoets)
 
 <!-- 所有颜色/字体引用 tokens（规约 §2.3 禁止硬编码 Element Plus 默认色）-->
 <style lang="scss" scoped>
-// ---- 页面骨架 ----
-.page { max-width: 1200px; margin: 0 auto; padding: 24px 16px; }
+// ---- 页面：禁滚动 + 固定视口 ----
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.page-title {
+  font-family: $font-song;
+  font-size: 20px;
+  font-weight: 700;
+  color: $primary-deep;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
 
 // ---- 筛选条 ----
 .filter-bar {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 16px;
-  .filter-search { width: 360px; }
-  .filter-dynasty { width: 140px; }
+  margin-bottom: 12px;
+  flex-shrink: 0;
+  .filter-search { width: 320px; }
+  .filter-dynasty { width: 130px; }
 }
-.content-row { margin-top: 0; }
 
-// ---- 诗人卡（§5.6 简化版 — 无 hover 上浮）----
-.poet-list { display: flex; flex-direction: column; }
+// ---- 两栏：flex-1 撑满剩余高度 ----
+.content-row {
+  flex: 1;
+  min-height: 0;   // 关键：让子元素 flex 高度能正确收缩
+  overflow: hidden;
+}
+.col-fixed {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+// ---- 卡片统一：flex 列 + 固定高度 ----
+:deep(.el-card),
+.side-card,
+.detail-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  :deep(.el-card__body) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+  }
+}
+
+// ---- 左侧：侧栏列表 + 固定底部分页 ----
+.poet-list {
+  flex: 1;
+  overflow-y: auto;   // 侧栏内部滚动，同右侧详情卡
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+// ---- 右侧：详情滚动区 ----
+.detail-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 16px 12px;
+}
+
+// ---- 诗人卡 ----
 .poet-card {
   cursor: pointer;
   padding: 10px 12px;
@@ -184,14 +271,14 @@ onMounted(loadPoets)
   font-size: 14px;
   color: $text-regular;
   line-height: 1.8;
-  margin: 12px 0 20px;
+  margin: 4px 0 16px;
   padding: 12px 16px;
   background: $page-bg;
   border-radius: $radius-base;
   border-left: 3px solid $primary-light;
 }
 
-// ---- 时间线事件卡（§5.7）----
+// ---- 时间线事件卡 ----
 .timeline-event {
   padding: 10px 14px;
   background: $primary-bg;
@@ -201,5 +288,10 @@ onMounted(loadPoets)
   .ev-desc { font-size: 12px; color: $text-secondary; line-height: 1.7; }
 }
 
-.empty-wrap { padding: 16px 0; }
+.empty-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 </style>

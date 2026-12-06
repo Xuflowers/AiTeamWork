@@ -21,8 +21,12 @@ from .models import ReviewItem
 from .serializers import ReviewItemSerializer, ReviewRecordSerializer
 
 
-def _ok(data=None, message='ok', code=0):
-    return Response({'code': code, 'message': message, 'data': data})
+def _ok(data=None, message='ok', code=0, status_code=None):
+    """统一响应体；status_code 为 None 时默认 200 OK"""
+    resp = Response({'code': code, 'message': message, 'data': data})
+    if status_code is not None:
+        resp.status_code = status_code
+    return resp
 
 
 @api_view(['GET'])
@@ -55,7 +59,7 @@ def review_init(request):
     user_id = request.user.pk
     poem_ids = request.data.get('poem_ids')
     if not poem_ids or not isinstance(poem_ids, list):
-        return _ok(message='poem_ids 必须是非空数组', code=400), status.HTTP_400_BAD_REQUEST
+        return _ok(message='poem_ids 必须是非空数组', code=400, status_code=status.HTTP_400_BAD_REQUEST)
 
     created_count = 0
     skipped_count = 0
@@ -92,7 +96,8 @@ def review_record(request):
         return _ok(
             message=f'该 poem_id 尚未初始化复习项，请先调用 /api/v1/review/init/',
             code=404,
-        ), status.HTTP_404_NOT_FOUND
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
 
     item.record_result(is_correct=is_correct)
     return _ok(ReviewItemSerializer(item).data)

@@ -9,6 +9,7 @@
 - 票 #26：提交判分 POST /api/v1/challenge/{levelIndex}/submit
   （判分用例仅用 services.build_level 构造**正确答案输入**，断言仍全部落在
   HTTP 响应与数据库记录上，不直接调用判分函数。）
+- 票 #27：我的闯关成绩 GET /api/v1/challenge/records，以及关卡列表成绩回填
 """
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
@@ -23,6 +24,7 @@ User = get_user_model()
 LEVELS_URL = "/api/v1/levels"
 DETAIL_URL = "/api/v1/challenge/{level}"
 SUBMIT_URL = "/api/v1/challenge/{level}/submit"
+RECORDS_URL = "/api/v1/challenge/records"
 LOGIN_URL = "/api/v1/auth/login"
 
 QUESTION_TYPES = {"choice", "judge", "fill", "match", "arrange"}
@@ -566,3 +568,244 @@ class ChallengeSubmitTests(APITestCase):
 def details_of(data):
     """测试辅助：取响应中的逐题明细。"""
     return data["details"]
+
+
+class ChallengeRecordsTests(APITestCase):
+    """GET /api/v1/challenge/records —— 我的闯关成绩（接口 #12）"""
+
+    def setUp(self):
+        self.user = make_user("tester")
+        self.headers = auth_headers(self.client, "tester")
+        seed_poems_multi_poet()
+
+    def test_empty_records_returns_zeroed_summary(self):
+        """无任何记录时返回空数组、总数 0、最高分 0，接口正常响应。"""
+        resp = self.client.get(RECORDS_URL, **self.headers)
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["code"], 0)
+        data = resp.data["data"]
+        self.assertEqual(data["list"], [])
+        self.assertEqual(data["total"], 0)
+        self.assertEqual(data["passed_count"], 0)
+        self.assertEqual(data["best_score"], 0)
+
+    def test_record_entry_fields(self):
+        """记录条目含关卡序号、分数、满分、是否通关、创建与更新时间。"""
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=80, max_score=100, passed=True,
+        )
+
+        records = self.client.get(RECORDS_URL, **self.headers).data["data"]["list"]
+
+        self.assertEqual(len(records), 1)
+        record = records[0]
+        self.assertEqual(record["level_index"], 0)
+        self.assertEqual(record["score"], 80)
+        self.assertEqual(record["max_score"], 100)
+        self.assertTrue(record["passed"])
+        self.assertIsNotNone(record["created_at"])
+        self.assertIsNotNone(record["updated_at"])
+
+    def test_summary_counts_passed_and_best(self):
+        """汇总返回总记录数、已通关数与最高分。"""
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=100, max_score=100, passed=True,
+        )
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=1, score=40, max_score=100, passed=False,
+        )
+
+        data = self.client.get(RECORDS_URL, **self.headers).data["data"]
+
+        self.assertEqual(data["total"], 2)
+        self.assertEqual(data["passed_count"], 1)
+        self.assertEqual(data["best_score"], 100)
+
+    def test_records_sorted_by_level_index(self):
+        """记录按关卡序号升序排列，与创建顺序无关。"""
+        for level_index in (2, 0, 1):
+            ChallengeRecord.objects.create(
+                user_id=self.user.pk,
+                level_index=level_index,
+                score=60,
+                max_score=100,
+                passed=True,
+            )
+
+        records = self.client.get(RECORDS_URL, **self.headers).data["data"]["list"]
+
+        self.assertEqual([record["level_index"] for record in records], [0, 1, 2])
+
+    def test_only_current_user_records_are_returned(self):
+        """只返回当前登录用户的记录，另一用户的记录不可见。"""
+        other = make_user("other")
+        ChallengeRecord.objects.create(
+            user_id=other.pk, level_index=0, score=100, max_score=100, passed=True,
+        )
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=1, score=20, max_score=100, passed=False,
+        )
+
+        data = self.client.get(RECORDS_URL, **self.headers).data["data"]
+
+        self.assertEqual(data["total"], 1)
+        self.assertEqual([record["level_index"] for record in data["list"]], [1])
+
+    def test_passed_is_derived_from_score_not_stored_flag(self):
+        """成绩接口的通关状态由分数推导，与关卡列表口径一致。"""
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=80, max_score=100, passed=False,
+        )
+
+        record = self.client.get(RECORDS_URL, **self.headers).data["data"]["list"][0]
+
+        self.assertEqual(record["score"], 80)
+        self.assertTrue(record["passed"], "分数 80 已达通关线，passed 应为真")
+
+    def test_requires_authentication(self):
+        """未登录 → 401 与错误码 40101。"""
+        resp = self.client.get(RECORDS_URL)
+
+        self.assertEqual(resp.status_code, 401)
+        self.assertEqual(resp.data["code"], 40101)
+
+
+class LevelListBestScoreTests(APITestCase):
+    """关卡列表回填真实最高分与通关状态（票 #27 的 #9 部分）"""
+
+    def setUp(self):
+        self.user = make_user("tester")
+        self.headers = auth_headers(self.client, "tester")
+        seed_poems_multi_poet()
+
+    def test_attempted_but_failed_level_is_distinguishable(self):
+        """挑战过但未通关的关卡：attempted 为真、passed 为假，可与未挑战关卡区分。"""
+        ChallengeRecord.objects.create(
+            user_id=self.user.pk, level_index=0, score=40, max_score=100, passed=False,
+        )
+
+        first = self.client.get(LEVELS_URL, **self.headers).data["data"]["list"][0]
+
+        self.assertTrue(first["attempted"])
+        self.assertFalse(first["passed"])
+        self.assertEqual(first["best_score"], 40)
+
+
+
+class LevelGenerationRobustnessTests(APITestCase):
+    """题库不完整时仍能出题（#39）。
+
+    现实数据的三个缺口：部分诗词无作者、部分正文不足 3 行、部分极短。
+    关卡不应因此整关崩掉——素材不足的题型降级为其他题型，凑满 5 题。
+    """
+
+    def setUp(self):
+        self.user = make_user("tester")
+        self.headers = auth_headers(self.client, "tester")
+
+    def _seed_imperfect_library(self):
+        """造一批「不完美」的诗词：无作者、短正文、长短混杂。"""
+        poets = [
+            Poet.objects.create(name="李白", dynasty="唐"),
+            Poet.objects.create(name="杜甫", dynasty="唐"),
+            Poet.objects.create(name="王维", dynasty="唐"),
+            Poet.objects.create(name="白居易", dynasty="唐"),
+        ]
+        long_lines = "床前明月光\n疑是地上霜\n举头望明月\n低头思故乡"
+        # 20 首完整（有作者、4 行）
+        for index in range(20):
+            Poem.objects.create(
+                poet=poets[index % len(poets)],
+                title=f"完整诗{index}",
+                content=long_lines,
+            )
+        # 10 首无作者（match 题素材不足）
+        for index in range(10):
+            Poem.objects.create(
+                poet=None, title=f"无主诗{index}", content=long_lines,
+            )
+        # 10 首正文过短（arrange 需 3 行，fill 需 4 字）
+        for index in range(10):
+            Poem.objects.create(
+                poet=poets[index % len(poets)],
+                title=f"短诗{index}",
+                content="短句",
+            )
+
+    def _detail(self, level=0):
+        return self.client.get(DETAIL_URL.format(level=level), **self.headers)
+
+    def test_every_level_generates_five_questions_with_imperfect_data(self):
+        """题库含无作者与短正文时，每一关都能出满 5 题。"""
+        self._seed_imperfect_library()
+        total = self.client.get(LEVELS_URL, **self.headers).data["data"]["total"]
+        self.assertGreater(total, 0)
+
+        for level in range(total):
+            resp = self._detail(level)
+            self.assertEqual(
+                resp.status_code, 200,
+                f"第 {level + 1} 关出题失败：{resp.data}",
+            )
+            self.assertEqual(
+                len(resp.data["data"]["questions"]), 5,
+                f"第 {level + 1} 关题数不足",
+            )
+
+    def test_degraded_level_has_unique_types_and_no_duplicate_questions(self):
+        """降级出题时题型不重复、题目不重复。"""
+        self._seed_imperfect_library()
+
+        for level in range(self.client.get(LEVELS_URL, **self.headers).data["data"]["total"]):
+            questions = self._detail(level).data["data"]["questions"]
+            types = [question["type"] for question in questions]
+            self.assertEqual(len(types), len(set(types)), f"第 {level + 1} 关题型重复：{types}")
+
+            ids = [question["question_id"] for question in questions]
+            self.assertEqual(len(ids), len(set(ids)), f"第 {level + 1} 关题目重复：{ids}")
+
+    def test_level_is_still_reproducible_with_imperfect_data(self):
+        """降级逻辑本身是确定性的：同一关两次请求结果一致。"""
+        self._seed_imperfect_library()
+
+        first = [q["question_id"] for q in self._detail(0).data["data"]["questions"]]
+        second = [q["question_id"] for q in self._detail(0).data["data"]["questions"]]
+
+        self.assertEqual(first, second)
+
+    def test_answers_still_hidden_when_degraded(self):
+        """降级出题仍不下发答案与解析。"""
+        self._seed_imperfect_library()
+
+        for question in self._detail(0).data["data"]["questions"]:
+            self.assertNotIn("answer", question)
+            self.assertNotIn("analysis", question)
+
+    def test_submit_still_grades_when_degraded(self):
+        """降级关卡仍可正常提交判分。"""
+        self._seed_imperfect_library()
+
+        questions = self._detail(0).data["data"]["questions"]
+        answers = [
+            {"question_id": question["question_id"], "answer": "__wrong__"}
+            for question in questions
+        ]
+        resp = self.client.post(
+            SUBMIT_URL.format(level=0), {"answers": answers}, format="json", **self.headers,
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["data"]["score"], 0)
+        self.assertEqual(len(resp.data["data"]["details"]), 5)
+
+    def test_only_short_poems_still_starts_with_an_error_not_crash(self):
+        """极端情况：全部诗词正文都不足 3 行，应返回明确错误而非 500。"""
+        poet = Poet.objects.create(name="李白", dynasty="唐")
+        for index in range(10):
+            Poem.objects.create(poet=poet, title=f"短诗{index}", content="短句")
+
+        resp = self._detail(0)
+
+        self.assertIn(resp.status_code, (404,), "素材完全不足时应返回 404 而非 500")
+        self.assertEqual(resp.data["code"], 40401)

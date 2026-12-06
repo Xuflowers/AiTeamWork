@@ -5,10 +5,12 @@
 """
 from django.urls import path
 
-from .views import challenge_detail, challenge_submit, level_list
+from .views import challenge_detail, challenge_records, challenge_submit, level_list
 
 urlpatterns = [
     path('levels', level_list, name='challenge-level-list'),
+    # 静态段放在参数段之前，便于阅读；<int:...> 本身也不会匹配 "records"
+    path('challenge/records', challenge_records, name='challenge-records'),
     path(
         'challenge/<int:level_index>/submit',
         challenge_submit,
