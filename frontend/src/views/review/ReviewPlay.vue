@@ -167,7 +167,7 @@ async function loadQueue() {
     const data = await request.get('/review/', {
       params: { only_due: 'true', sort: 'mastery_asc' },
     })
-    queue.value = data.list || []
+    queue.value = data || []
     currentIdx.value = 0
     sessionStats.value = { right: 0, wrong: 0 }
     finished.value = false
