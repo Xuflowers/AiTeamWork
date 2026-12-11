@@ -3,8 +3,11 @@
 > 任务：issue #52（父 SPEC #51，v1.5 T2.1 的 50301 部分）
 > 分支：`ticket/52-ai-degraded`（基于集成分支 `v1.5-ai-frontend`）
 > 日期：2026-12-11
-> 改动文件：`frontend/src/api/request.js`（`git diff develop...HEAD --numstat` = `18 1`，即 +18/−1）
-> 新增文件：`frontend/scripts/verify-ai-degraded.mjs`、`frontend/scripts/build-probe.mjs`
+> 改动文件：`frontend/src/api/request.js`（`git diff develop --numstat` = `52 1`，即 +52/−1）
+> 新增文件：`frontend/scripts/verify-ai-degraded.mjs`（+247）、`frontend/scripts/build-probe.mjs`（+229）
+
+改动行数说明：初版是 `18 1`（+18/−1）。本版在初版基础上补了断网降级与成功拦截器
+的 50301 兜底，`request.js` 变成 `52 1`。文件从 48 行长到 72 行（不含末尾空行）。
 
 ---
 
@@ -14,10 +17,10 @@
 
 | 初版问题 | 本版处理 |
 | --- | --- |
-| 行数写「+17 行」，实际 `18 1` | 已改为 `+18/−1`，与 `git diff develop...HEAD --numstat` 一致 |
-| §三 第 4 行用**自写对象**证明 `{status:200, data:{code:50301}}` 命中 `AI_UNAVAILABLE` | **该结论是错的，已删除**。HTTP 200 的响应由**成功**拦截器先处理，初版那行根本没走错误拦截器。本版用真实 axios 链路重测，见 §三 第 4 项 |
-| 断网时显示「网络错误」却标 ✅，与规格 L28 矛盾 | 已**改代码**：AI 请求在断网时也显示「AI 助手暂不可用」，见 §二 |
-| §五 三个环境问题塞进本票报告 | 已移出，改为 §七 三行摘要指向 |
+| 行数写「+17 行」，实际 `18 1` | 已改为与 `git diff develop --numstat` 一致的实测值（见文件头） |
+| §三 第 4 行用**自写对象**证明 `{status:200, data:{code:50301}}` 命中 `AI_UNAVAILABLE` | **该结论是错的，已删除**。HTTP 200 的响应由**成功**拦截器先处理，初版那行根本没走错误拦截器。本版用真实 axios 链路重测，见 §三 第 2 项 |
+| 断网时显示「网络错误」却标 ✅，与规格 L28 矛盾 | 已**改代码**：AI 请求在断网时也显示「AI 助手暂不可用」，见 §1.3 |
+| §五 三个环境问题塞进本票报告 | 已移出，改为 §七 ② 三行摘要指向 |
 
 ---
 
