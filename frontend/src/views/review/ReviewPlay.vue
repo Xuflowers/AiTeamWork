@@ -81,6 +81,34 @@
             ✘ 还没记住
           </el-button>
         </div>
+
+        <!-- 答错后：AI 讲解按钮（v1.5 T2.5）-->
+        <div v-if="answered && !lastAnswerCorrect" class="explain-area">
+          <el-button
+            type="primary"
+            plain
+            :loading="explainLoading"
+            @click="askAiExplain"
+          >
+            🤖 AI 帮我讲解这首诗
+          </el-button>
+          <p class="explain-hint">答错了？让 AI 帮你梳理重点和记忆要点</p>
+        </div>
+
+        <!-- AI 讲解弹窗 -->
+        <el-dialog v-model="explainVisible" title="🤖 AI 讲解" width="560px" destroy-on-close>
+          <div class="ai-explain-content">
+            <div class="explain-poem">
+              <strong>{{ current.poem_title }}</strong>
+              <span class="explain-poem-meta">{{ current.poet_name }} · {{ currentPoem?.dynasty }}</span>
+            </div>
+            <div class="explain-body">{{ aiExplanation }}</div>
+            <div class="explain-meta" v-if="aiExplainModel">— 由 {{ aiExplanationModel }} 生成</div>
+          </div>
+          <template #footer>
+            <el-button @click="explainVisible = false">我知道了</el-button>
+          </template>
+        </el-dialog>
       </el-card>
     </template>
 
@@ -127,8 +155,15 @@ const loading = ref(false)
 const currentIdx = ref(0)
 const revealed = ref(false)
 const answered = ref(false)
+const lastAnswerCorrect = ref(null)  // 上一次答题对错（v1.5 T2.5）
 const finished = ref(false)
 const currentPoem = ref(null)   // 当前诗的详细信息（正文/译文/赏析）
+
+// v1.5 T2.5 AI 讲解相关
+const explainVisible = ref(false)
+const explainLoading = ref(false)
+const aiExplanation = ref('')
+const aiExplanationModel = ref('')
 
 // 本次会话统计
 const sessionStats = ref({ right: 0, wrong: 0 })
@@ -192,6 +227,7 @@ async function loadCurrentPoem() {
 async function submitAnswer(isCorrect) {
   if (answered.value) return
   answered.value = true
+  lastAnswerCorrect.value = isCorrect   // v1.5 T2.5 记录对错，控制讲解按钮显隐
   sessionStats.value[isCorrect ? 'right' : 'wrong']++
 
   try {
@@ -204,11 +240,37 @@ async function submitAnswer(isCorrect) {
   } catch (e) {
     ElMessage.error('上报失败，请重试')
     answered.value = false
+    lastAnswerCorrect.value = null
     return
   }
 
   // 2.5 秒后自动下一首（给用户看清答题反馈）
   setTimeout(() => next(), 1500)
+}
+
+// v1.5 T2.5 — 调 #26 AI 讲解接口
+async function askAiExplain() {
+  const poemId = current.value.poem
+  if (!poemId) return
+
+  explainLoading.value = true
+  try {
+    // 复习模式 = 填空式记忆，question_type 选 fill（后端支持 choice/judge/fill/match/arrange）
+    // 单独设 timeout 25s（后端 AI_TIMEOUT=20s，大模型调用可能超过前端默认 10s）
+    const data = await request.post(
+      '/ai/explain',
+      { poem_id: poemId, question_type: 'fill', your_answer: '' },
+      { timeout: 25000 }
+    )
+    aiExplanation.value = data.explanation
+    aiExplanationModel.value = data.model
+    explainVisible.value = true
+  } catch (e) {
+    // request 拦截器已弹错误提示（AI 不可用时弹"AI 助手暂不可用"）
+    // 这里不用再弹一次，静默即可
+  } finally {
+    explainLoading.value = false
+  }
 }
 
 function next() {
@@ -218,6 +280,7 @@ function next() {
     currentIdx.value++
     revealed.value = false
     answered.value = false
+    lastAnswerCorrect.value = null   // v1.5 T2.5 换诗时重置讲解状态
     loadCurrentPoem()
   }
 }
@@ -346,6 +409,45 @@ onMounted(loadQueue)
   :deep(.el-button) {
     min-width: 140px;
     font-size: 16px;
+  }
+}
+
+// ---- v1.5 T2.5 AI 讲解 ----
+.explain-area {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px dashed $border-light;
+  text-align: center;
+
+  .explain-hint {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: $text-secondary;
+  }
+}
+
+.ai-explain-content {
+  .explain-poem {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px dashed $border-light;
+    strong { font-size: 16px; color: $primary-deep; font-family: $font-song; }
+    .explain-poem-meta { font-size: 12px; color: $text-secondary; }
+  }
+  .explain-body {
+    font-size: 14px;
+    line-height: 1.9;
+    color: $text-primary;
+    white-space: pre-wrap;
+  }
+  .explain-meta {
+    margin-top: 16px;
+    font-size: 12px;
+    color: $text-secondary;
+    text-align: right;
   }
 }
 
