@@ -8,7 +8,7 @@
     §2.3 / §9.4 颜色一律引用主题令牌，不硬编码色值
 -->
 <template>
-  <div class="page challenge-play-page">
+  <div class="page page--full challenge-play-page">
     <!-- 关卡信息条 -->
     <header class="level-bar">
       <el-button link @click="goBack">← 返回关卡</el-button>
@@ -392,14 +392,10 @@ onMounted(load)
 </script>
 
 <style lang="scss" scoped>
-.page {
+// 满高、禁滚动、el-main 不留内边距都由 .page--full 提供（styles/global.scss，#31）；
+// 这里只覆盖宽度：答题页有意比列表页窄，单题卡片居中更好读（规约 §6.4 680px）。
+.page--full.challenge-play-page {
   max-width: 680px;
-  margin: 0 auto;
-  padding: 0;             // el-main 已统一 padding
-  height: 100%;           // 撑满 el-main（骨架层已锁死高度）
-  overflow: hidden;       // 页面级禁滚动
-  display: flex;
-  flex-direction: column;
 }
 
 // ---- 关卡信息条 ----

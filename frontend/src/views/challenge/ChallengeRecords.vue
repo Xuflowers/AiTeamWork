@@ -128,12 +128,6 @@ onMounted(load)
 </script>
 
 <style lang="scss" scoped>
-.page {
-  max-width: $content-max;
-  margin: 0 auto;
-  padding: $spacing-xl $spacing-base;
-}
-
 .page-header {
   display: flex;
   align-items: flex-start;

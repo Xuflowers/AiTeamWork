@@ -461,12 +461,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
-.page {
-  max-width: $content-max;
-  margin: 0 auto;
-  padding: $spacing-xl $spacing-base;
-}
-
 .page-head {
   display: flex;
   align-items: center;

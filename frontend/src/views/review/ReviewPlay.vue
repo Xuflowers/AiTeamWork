@@ -297,10 +297,11 @@ onMounted(loadQueue)
 </script>
 
 <style lang="scss" scoped>
-.page {
+// 宽度与内边距是答题页特有的（比列表页窄、上下留白也收紧），公共居中骨架来自 .page。
+// 用 .page.review-play 双类选择器：覆盖的是全局 .page 里同名属性，靠单类拼书写顺序太脆。
+.page.review-play {
   max-width: 800px;
-  margin: 0 auto;
-  padding: 16px;
+  padding: $spacing-base;
 }
 
 // ---- 顶部 ----

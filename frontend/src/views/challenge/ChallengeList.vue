@@ -6,7 +6,7 @@
   注：§6.4 描述的是答题页（单题卡片、680px），不是本页；本页是关卡网格。
 -->
 <template>
-  <div class="page">
+  <div class="page page--full">
     <header class="page-header">
       <div class="header-main">
         <h2>🎯 闯关模式</h2>
@@ -152,15 +152,7 @@ function goRecords() {
 </script>
 
 <style lang="scss" scoped>
-.page {
-  max-width: $content-max;
-  margin: 0 auto;
-  padding: 0;
-  height: 100%;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
+// .page 的公共部分（居中、留白、满高 flex 布局）在 styles/global.scss（#31），此处不再重复。
 
 .page-header {
   flex-shrink: 0;         // header 不收缩
