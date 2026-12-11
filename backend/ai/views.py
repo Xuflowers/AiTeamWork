@@ -1,3 +1,306 @@
-from django.shortcuts import render
+"""
+ai app —— 三个 v1.5 AI 接口
 
-# Create your views here.
+SPEC §4.5：
+  #24 POST /api/v1/ai/chat      多轮对话（+poem 上下文 + 历史）
+  #26 POST /api/v1/ai/explain   错题讲解（ai_explanations 缓存）
+  #27 GET  /api/v1/ai/status    可用性探测（永远 200）
+
+三条红线在本模块的体现：
+  ① 不拼 SQL —— 全部 ORM，Poem 存在性校验走 get()
+  ② Key 缺失降级 —— client.call_llm() 永远 None，本模块判 None 返回 50301
+  ③ 限流 + 超时 —— chat 接口按用户 20 次/分钟限流；超时由 client.py 管控
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections import defaultdict
+from typing import Optional
+
+from django.db.models import Q
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from . import client
+from .models import AiExplanation
+
+
+# ---------------------------------------------------------------------------
+# 统一响应 & 错误码
+# ---------------------------------------------------------------------------
+
+# 业务码
+CODE_OK = 0
+CODE_BAD_REQUEST = 40001          # 请求体非法 / 参数缺失 / question_type 非法
+CODE_NOT_FOUND = 40401             # poem_id 不存在
+CODE_RATE_LIMIT = 40001            # 限流超限（SPEC：50301 是 AI 不可用，限流用 429 + 40001）
+CODE_AI_UNAVAILABLE = 50301        # AI 不可用（Key 缺失 / 超时 / 上游错）
+
+# HTTP 状态
+HTTP_200 = status.HTTP_200_OK
+HTTP_400 = status.HTTP_400_BAD_REQUEST
+HTTP_404 = status.HTTP_404_NOT_FOUND
+HTTP_429 = status.HTTP_429_TOO_MANY_REQUESTS
+HTTP_503 = status.HTTP_503_SERVICE_UNAVAILABLE
+
+QUESTION_TYPES = {
+    'choice', 'judge', 'fill', 'match', 'arrange',
+}
+
+
+def _ok(data=None, message='ok', code=CODE_OK, http_status=HTTP_200) -> Response:
+    """统一响应体：{code, message, data}"""
+    resp = Response({'code': code, 'message': message, 'data': data})
+    resp.status_code = http_status
+    return resp
+
+
+def _err(code: int, message: str, http_status: int) -> Response:
+    """快捷错误响应"""
+    return _ok(data=None, message=message, code=code, http_status=http_status)
+
+
+# ---------------------------------------------------------------------------
+# 限流：内存字典，每用户 20 次/分钟
+# ---------------------------------------------------------------------------
+
+# 结构 { user_id: [timestamp, timestamp, ...] }
+# 用锁保护，避免并发下竞态
+_rate_lock = threading.Lock()
+_rate_buckets: dict[int, list[float]] = defaultdict(list)
+
+RATE_LIMIT_PER_MIN = 20
+RATE_WINDOW_SEC = 60
+
+
+def _check_rate_limit(user_id: int) -> bool:
+    """返回 True 表示允许，False 表示超限"""
+    now = time.time()
+    with _rate_lock:
+        bucket = _rate_buckets[user_id]
+        # 清理窗口外的
+        bucket[:] = [t for t in bucket if now - t < RATE_WINDOW_SEC]
+        if len(bucket) >= RATE_LIMIT_PER_MIN:
+            return False
+        bucket.append(now)
+        return True
+
+
+# ---------------------------------------------------------------------------
+# 辅助：构建 poem 上下文（chat + explain 都要用）
+# ---------------------------------------------------------------------------
+
+def _get_poem_context(poem_id: int) -> Optional[str]:
+    """取诗词正文 + 作者 + 朝代 + 译文 + 赏析，拼成给大模型看的上下文。
+
+    poem_id 不存在返回 None（调用方判 None 返回 404）。
+    """
+    from poems.models import Poem
+
+    poem = Poem.objects.filter(pk=poem_id).first()
+    if not poem:
+        return None
+
+    poet_name = poem.poet.name if poem.poet else '未知'
+    parts = [
+        f'【诗词标题】{poem.title}',
+        f'【朝代】{poem.dynasty or "未知"}',
+        f'【作者】{poet_name}',
+        f'【正文】{poem.content}',
+    ]
+    if poem.translation:
+        parts.append(f'【译文】{poem.translation}')
+    if poem.appreciation:
+        parts.append(f'【赏析】{poem.appreciation}')
+    return '\n'.join(parts)
+
+
+# ---------------------------------------------------------------------------
+# #27 AI 可用性探测 GET /api/v1/ai/status
+# ---------------------------------------------------------------------------
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def ai_status(request) -> Response:
+    """永远返回 200；不可用时 available=false + reason 描述。"""
+    from django.conf import settings
+
+    api_key = getattr(settings, 'AI_API_KEY', '')
+
+    if not api_key:
+        return _ok(
+            data={'available': False, 'model': getattr(settings, 'AI_MODEL', ''), 'reason': 'API key not configured'},
+        )
+
+    # 配置完整，不实际调上游（省 tokens），直接返回 available=true
+    # 真正的上游异常会在 #24/#26 调用时返回 50301
+    return _ok(
+        data={'available': True, 'model': settings.AI_MODEL, 'reason': None},
+    )
+
+
+# ---------------------------------------------------------------------------
+# #24 AI 对话 POST /api/v1/ai/chat
+# ---------------------------------------------------------------------------
+
+CHAT_SYSTEM_PROMPT = (
+    '你是一个友好、博学的古诗词学习助手。'
+    '回答应简洁、准确，适合中学生学习。'
+    '涉及诗词原文时引用要准确；涉及历史背景时尽量说清楚朝代和关键人物。'
+)
+
+MAX_HISTORY_ROUNDS = 10
+MAX_MESSAGE_LEN = 2000
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def ai_chat(request) -> Response:
+    """POST /api/v1/ai/chat —— 多轮对话（可带诗词上下文 + 历史消息）。"""
+    # 限流
+    user_id = request.user.pk
+    if not _check_rate_limit(user_id):
+        return _err(CODE_RATE_LIMIT, f'限流：每用户每分钟 {RATE_LIMIT_PER_MIN} 次', HTTP_429)
+
+    # 取请求体
+    body = request.data or {}
+    message = body.get('message')
+
+    if not message or not isinstance(message, str):
+        return _err(CODE_BAD_REQUEST, 'message 字段缺失或非字符串', HTTP_400)
+    if not (1 <= len(message) <= MAX_MESSAGE_LEN):
+        return _err(CODE_BAD_REQUEST, f'message 长度需 1–{MAX_MESSAGE_LEN} 字符', HTTP_400)
+
+    poem_id = body.get('poem_id')
+    history = body.get('history')
+
+    # history 类型校验
+    if history is not None:
+        if not isinstance(history, list) or len(history) > MAX_HISTORY_ROUNDS * 2:
+            return _err(CODE_BAD_REQUEST, f'history 需为数组，最多 {MAX_HISTORY_ROUNDS} 轮', HTTP_400)
+        for item in history:
+            if not isinstance(item, dict):
+                return _err(CODE_BAD_REQUEST, 'history 元素需为对象', HTTP_400)
+            role = item.get('role')
+            content = item.get('content')
+            if role not in ('user', 'assistant') or not isinstance(content, str):
+                return _err(CODE_BAD_REQUEST, 'history 元素需含 role(user|assistant) + content 字符串', HTTP_400)
+
+    # 上下文：system prompt + poem 上下文（如果有）
+    context_parts = [CHAT_SYSTEM_PROMPT]
+    if poem_id is not None:
+        try:
+            poem_id_int = int(poem_id)
+        except (TypeError, ValueError):
+            return _err(CODE_BAD_REQUEST, 'poem_id 需为整数', HTTP_400)
+
+        poem_ctx = _get_poem_context(poem_id_int)
+        if poem_ctx is None:
+            return _err(CODE_NOT_FOUND, f'poem_id={poem_id_int} 不存在', HTTP_404)
+        context_parts.append(f'当前用户正在学习以下诗词，请以此为对话背景：\n{poem_ctx}')
+
+    context = '\n\n'.join(context_parts)
+
+    # 组装 messages
+    messages = []
+    messages.append({'role': 'system', 'content': context})
+    if history:
+        messages.extend(history)
+    messages.append({'role': 'user', 'content': message})
+
+    # 调大模型
+    reply = client.call_llm(messages=messages)
+
+    if reply is None:
+        return _err(CODE_AI_UNAVAILABLE, 'AI 助手暂不可用', HTTP_503)
+
+    return _ok(data={
+        'reply': reply,
+        'model': client.get_model_name(),
+        'usage': {'prompt_tokens': 0, 'completion_tokens': 0},
+    })
+
+
+# ---------------------------------------------------------------------------
+# #26 AI 错题讲解 POST /api/v1/ai/explain
+# ---------------------------------------------------------------------------
+
+EXPLAIN_SYSTEM_PROMPT = (
+    '你是一位古诗词老师，正在给学生讲解一道错题。'
+    '请结合题目类型和学生的作答，从诗词原文出发，解释为什么选这个/填这个答案。'
+    '语言要亲切，像老师对学生说话。'
+)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def ai_explain(request) -> Response:
+    """POST /api/v1/ai/explain —— 错题讲解（带缓存）。"""
+    body = request.data or {}
+    poem_id = body.get('poem_id')
+    question_type = body.get('question_type')
+    your_answer = body.get('your_answer', '')
+
+    # 参数校验
+    if poem_id is None:
+        return _err(CODE_BAD_REQUEST, 'poem_id 缺失', HTTP_400)
+    try:
+        poem_id_int = int(poem_id)
+    except (TypeError, ValueError):
+        return _err(CODE_BAD_REQUEST, 'poem_id 需为整数', HTTP_400)
+
+    if not question_type or question_type not in QUESTION_TYPES:
+        return _err(CODE_BAD_REQUEST, f'question_type 需为 {QUESTION_TYPES}', HTTP_400)
+
+    # poem 存在性（红线：ORM 不拼 SQL）
+    poem_ctx = _get_poem_context(poem_id_int)
+    if poem_ctx is None:
+        return _err(CODE_NOT_FOUND, f'poem_id={poem_id_int} 不存在', HTTP_404)
+
+    # 查缓存
+    cached = AiExplanation.objects.filter(
+        poem_id=poem_id_int, question_type=question_type
+    ).first()
+
+    if cached:
+        return _ok(data={
+            'poem_id': poem_id_int,
+            'question_type': question_type,
+            'explanation': cached.explanation,
+            'cached': True,
+            'model': cached.model,
+        })
+
+    # 未命中 → 调 AI
+    explain_prompt = (
+        f'以下是这道题涉及的诗词：\n{poem_ctx}\n\n'
+        f'题型：{question_type}\n'
+        f'学生当时的作答：{your_answer or "（未记录）"}\n\n'
+        '请给出一段详细但通俗的讲解，帮助学生理解为什么正确答案是这样。'
+    )
+
+    explanation = client.call_llm(prompt=explain_prompt, context=EXPLAIN_SYSTEM_PROMPT)
+
+    if explanation is None:
+        return _err(CODE_AI_UNAVAILABLE, 'AI 助手暂不可用', HTTP_503)
+
+    # 落库（缓存未来同诗同题型的请求）
+    from django.conf import settings as dj_settings
+    AiExplanation.objects.create(
+        poem_id=poem_id_int,
+        question_type=question_type,
+        explanation=explanation,
+        model=dj_settings.AI_MODEL,
+    )
+
+    return _ok(data={
+        'poem_id': poem_id_int,
+        'question_type': question_type,
+        'explanation': explanation,
+        'cached': False,
+        'model': dj_settings.AI_MODEL,
+    })

@@ -13,9 +13,8 @@ django-cors-headers = ">=4.3"
 pymysql = ">=1.1"
 pyjwt = ">=2.8"
 python-dotenv = ">=1.0"
-# settings.PASSWORD_HASHERS 首位是 BCryptSHA256PasswordHasher，
-# 缺了它 migrate 时 users/0001_seed_admin 的 make_password 会直接 ImportError。
 bcrypt = "^5.1.0"
+requests = "^2.32"
 
 [tool.poetry.group.dev.dependencies]
 # 暂无；后续可加 pytest-django、ruff 等
