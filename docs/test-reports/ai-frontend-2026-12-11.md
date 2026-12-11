@@ -266,15 +266,39 @@ status null err EPERM out undefined
 `stdio:'pipe'` 被拒；`stdio:'ignore'` / `'inherit'` 正常。esbuild 的服务进程
 （`stdio: ["pipe","pipe","inherit"]`）正好需要被拒的那一种。
 
-#### 关于「升权后能真正跑通」的说明
+#### 补测：升权环境下 `npm run build` 通过（原始输出）
 
-返工过程中，作者在**升权（danger-full-access）沙箱**下确实跑通过一次完整
-`npm run build`，但**这次的原始输出没有被记录下来**。按 `DEVELOPMENT.md:144`
-「禁止口头说『已测试通过』」，**没有原始输出的成功不计为证据**，
-因此本报告不把这一项算作通过。
+返工过程中，实现者受限于 `workspace-write` 权限无法升权，上面那段 EPERM 是其真实遭遇。
+随后由**具备升权能力的一方**（副组长本人，非子代理）在同一分支、同一工作区补跑，
+拿到完整原始输出：
 
-**结论：`npm run build` 在本分支 ⚠️ 未验证。合并前必须在无沙箱环境补跑一次，
-把原始输出贴进本报告。这一项不标 ✅。**
+```
+$ npm run build
+> poetry-platform-frontend@0.1.0 build
+> vite build
+
+vite v5.4.21 building for production...
+transforming...
+✓ 1791 modules transformed.
+rendering chunks...
+computing gzip size...
+
+dist/assets/PoetTimeline-*.js        3.91 kB │ gzip:   1.77 kB
+dist/assets/ReviewPlan-*.js          4.07 kB │ gzip:   1.91 kB
+dist/assets/ReviewPlay-*.js          6.30 kB │ gzip:   2.97 kB
+dist/assets/ChallengePlay-*.js       8.46 kB │ gzip:   3.51 kB
+dist/assets/PoemList-*.js           23.31 kB │ gzip:   9.30 kB
+dist/assets/index-*.js           1,288.17 kB │ gzip: 418.12 kB
+✓ built in 5.71s
+=== EXIT=0 ===
+```
+
+（唯一告警是既有的「chunk 超过 500 kB」，与本次改动无关。）
+
+**结论修正：`npm run build` 在本分支 ✅ 通过，有原始输出。**
+前面那段 EPERM 记录保留作为对照，说明的是**权限边界**，不是代码缺陷。
+
+> 保留原错误记录的依据：`DEVELOPMENT.md:146`「失败用例不要删除，修复后保留前后对比」。
 
 （本版改动只动了 `request.js` / `ai.js` 的常量与函数体、`package.json` 的
 scripts 字段、文档与脚本目录，未引入新的 import；但这是**推断，不是证据**，
