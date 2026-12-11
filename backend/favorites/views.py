@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from poems.models import Poem
+from poetry_platform.codes import CODE_NOT_FOUND
 
 from .models import Favorite
 
@@ -45,7 +46,7 @@ def favorite_detail(request, poem_id):
        DELETE /api/v1/favorites/{poemId} —— 取消收藏"""
     poem = Poem.objects.filter(pk=poem_id).first()
     if not poem:
-        return _ok(message='诗词不存在', code=404, status_code=status.HTTP_404_NOT_FOUND)
+        return _ok(message='诗词不存在', code=CODE_NOT_FOUND, status_code=status.HTTP_404_NOT_FOUND)
 
     if request.method == 'POST':
         fav, created = Favorite.objects.get_or_create(
