@@ -153,6 +153,7 @@ class GradedDetailSerializer(serializers.Serializer):
     """逐题判分明细"""
 
     question_id = serializers.CharField()
+    poem_id = serializers.IntegerField(min_value=1, help_text='该题所属诗词 id，供前端调 AI 讲解')
     type = serializers.ChoiceField(choices=services.QUESTION_TYPES)
     type_label = serializers.CharField(max_length=10)
     stem = serializers.CharField()
