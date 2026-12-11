@@ -32,31 +32,45 @@ def _is_available() -> bool:
     return bool(settings.AI_API_KEY)
 
 
+def get_model_name() -> str:
+    """当前配置的模型名（供 views 回显给前端）。"""
+    return settings.AI_MODEL
+
+
 # ---------------------------------------------------------------------------
 # 主入口
 # ---------------------------------------------------------------------------
 
 def call_llm(
-    prompt: str,
+    prompt: Optional[str] = None,
     context: Optional[str] = None,
     model: Optional[str] = None,
+    *,
+    messages: Optional[list[dict]] = None,
 ) -> Optional[str]:
     """
     调大模型获取回复。
 
-    :param prompt:  用户当前输入（必须）
-    :param context: 系统/上下文提示词（可选，比如"你是古诗词专家"或"这是用户正在看的诗..."）
-    :param model:   覆盖 settings.AI_MODEL（可选，默认用配置）
-    :return:        AI 回复文本；任何异常/Key 缺失/超时 → **返回 None**
+    两种调用方式：
+      方式 A（快捷）：call_llm(prompt='...', context='...')
+        内部组装 messages = [system(context), user(prompt)]
+      方式 B（完全控制）：call_llm(messages=[...])
+        直接传入完整 messages 数组（chat 接口需要带 history）
+
+    :return: AI 回复文本；任何异常/Key 缺失/超时 → **返回 None**
     """
     if not _is_available():
         logger.warning('[AI] AI_API_KEY 未配置，直接降级')
         return None
 
-    messages = []
-    if context:
-        messages.append({'role': 'system', 'content': context})
-    messages.append({'role': 'user', 'content': prompt})
+    if messages is None:
+        # 方式 A：组装 messages
+        messages = []
+        if context:
+            messages.append({'role': 'system', 'content': context})
+        if prompt is not None:
+            messages.append({'role': 'user', 'content': prompt})
+    # 方式 B：直接用传入的 messages
 
     payload = {
         'model': model or settings.AI_MODEL,
@@ -69,7 +83,7 @@ def call_llm(
         'Content-Type': 'application/json',
     }
 
-    # 重试：总共 1 + AI_MAX_RETRY 次（上限 2），只对 5xx 重试，4xx 不重试（Key 错/参数错重试也没用）
+    # 重试：总共 1 + AI_MAX_RETRY 次（上限 2），只对 5xx 重试，4xx 不重试
     max_attempts = 1 + min(settings.AI_MAX_RETRY, 1)
     last_error: Optional[Exception] = None
 
