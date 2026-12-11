@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     'review',       # M4
     'poets',        # M6
     'favorites',    # 收藏 #17 #18
+    'ai',           # AI 智能助手 v1.5 (#24 #25 #26 #27)
 ]
 
 # ============================================================================
@@ -220,6 +221,24 @@ CORS_ALLOW_CREDENTIALS = True
 JWT_SECRET = os.environ.get('JWT_SECRET', 'dev-insecure-change-me')
 JWT_ALGORITHM = 'HS256'
 JWT_EXPIRE_HOURS = int(os.environ.get('JWT_EXPIRE_HOURS', '24'))  # 24 小时
+
+
+# ============================================================================
+# AI 智能助手 v1.5 —— 大模型 API 配置（密钥走环境变量，不入库）
+# 申请地址：https://open.bigmodel.cn/ （智谱 GLM-4-Flash，免费 100 万 tokens/月）
+# 本地 .env 示例：AI_API_KEY=你的key
+# Key 缺失/超时/上游错 → 降级返回 50301，前端显示"AI 暂不可用"，不崩不白屏
+# ============================================================================
+
+AI_API_KEY = os.environ.get('AI_API_KEY', '')          # 空 = 功能降级
+AI_MODEL = os.environ.get('AI_MODEL', 'glm-4-flash')   # 默认智谱 GLM-4-Flash
+AI_BASE_URL = os.environ.get(
+    'AI_BASE_URL',
+    'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+)
+AI_TIMEOUT = int(os.environ.get('AI_TIMEOUT', '20'))   # 单次调用超时秒
+AI_MAX_RETRY = int(os.environ.get('AI_MAX_RETRY', '1'))  # 上游失败重试次数（不超过 1 次）
+AI_RATE_LIMIT_PER_MIN = int(os.environ.get('AI_RATE_LIMIT_PER_MIN', '20'))  # 对话限流
 
 
 # ============================================================================
