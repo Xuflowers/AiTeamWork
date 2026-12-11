@@ -304,3 +304,70 @@ def ai_explain(request) -> Response:
         'cached': False,
         'model': dj_settings.AI_MODEL,
     })
+
+
+# ---------------------------------------------------------------------------
+# #25 自然语言搜诗 POST /api/v1/ai/search
+# ---------------------------------------------------------------------------
+
+SEARCH_MAX_QUERY_LEN = 200
+DEFAULT_PAGE_SIZE = 20
+MAX_PAGE_SIZE = 100
+
+
+def _positive_int(value, default, upper=None):
+    """把入参规整成正整数；非法值回落默认值，不报错。"""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    if number < 1:
+        return default
+    if upper is not None and number > upper:
+        return upper
+    return number
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def ai_search(request) -> Response:
+    """POST /api/v1/ai/search —— 自然语言搜诗（SPEC §4.5 #25）。
+
+    AI 只负责把自然语言翻成结构化条件；真正查询走 ORM 白名单过滤。
+    AI 不可用时返回 50301，**不回退成关键字直搜**——否则用户会误以为 AI 生效。
+    """
+    from . import search
+    from poems.serializers import PoemListSerializer
+
+    body = request.data or {}
+    query = body.get('query')
+
+    if not query or not isinstance(query, str) or not query.strip():
+        return _err(CODE_BAD_REQUEST, 'query 字段缺失或为空', HTTP_400)
+    if len(query) > SEARCH_MAX_QUERY_LEN:
+        return _err(
+            CODE_BAD_REQUEST, f'query 长度不能超过 {SEARCH_MAX_QUERY_LEN} 字符', HTTP_400,
+        )
+
+    page = _positive_int(body.get('page'), default=1)
+    size = _positive_int(body.get('size'), default=DEFAULT_PAGE_SIZE, upper=MAX_PAGE_SIZE)
+
+    # AI 解析；返回 None 表示 AI 不可用
+    parsed = search.parse_query(query.strip())
+    if parsed is None:
+        return _err(CODE_AI_UNAVAILABLE, 'AI 助手暂不可用', HTTP_503)
+
+    queryset = search.build_queryset(parsed)
+    total = queryset.count()
+
+    offset = (page - 1) * size
+    page_items = queryset[offset:offset + size]
+
+    serializer = PoemListSerializer(page_items, many=True)
+    return _ok(data={
+        'list': serializer.data,
+        'total': total,
+        'page': page,
+        'size': size,
+        'parsed': parsed,
+    })

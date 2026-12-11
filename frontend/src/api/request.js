@@ -42,13 +42,13 @@ const MSG_AI_UNAVAILABLE = 'AI 助手暂不可用'
  *    路径，标记都不会静默失效。
  * 2. **路径兜底次之**：仅在没有显式标记时才按路径认，且要求 `ai/` 是**路径开头**
  *    的那一段（`^\/?ai\/`），不再接受中间段落。
- *    存在的唯一原因是 `ReviewPlay.vue` 的 AI 讲解按钮直接
- *    `request.post('/ai/explain', ...)`，没走 `ai.js`、不会打标记；
- *    该文件按 #52 票面「不改一行」的约束不能动（v1.5 T2.5 已由 develop 合入）。
+ *    存在的唯一原因是 `ReviewPlay.vue` / `ChallengePlay.vue` 的 AI 讲解按钮直接
+ *    `request.post('/explain', ...)`，没走 `ai.js`、不会打标记；
+ *    这些按钮是 v1.5 T2.5 / T2.6 已由 develop 合入。
  *
  * 锚定到路径开头是刻意收紧的：`/mail/ai/x` 这类「非 AI 但中间含 ai 段」的路径
  * 不会再被误判（初版的正则 `/(^|\/)ai\//` 会命中它）。本项目的 `config.url`
- * 一律是相对 baseURL 的路径（`/ai/chat` 等），不会带 `/api/v1` 前缀，
+ * 一律是相对 baseURL 的路径（`/chat` 等），不会带 `/api/v1` 前缀，
  * 所以锚定到开头不会漏判任何真实 AI 请求。
  */
 function isAiRequest(config) {

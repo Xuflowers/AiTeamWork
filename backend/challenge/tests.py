@@ -381,6 +381,26 @@ class ChallengeSubmitTests(APITestCase):
             self.assertTrue(detail["analysis"])
             self.assertEqual(detail["points"], 20)
 
+    def test_details_carry_poem_id_for_ai_explain(self):
+        """逐题明细必须带 poem_id —— 结果页要按题调 #26 AI 讲解。
+
+        不让前端从 question_id 反解：那个格式对前端不透明（SPEC §4.2 #10）。
+        """
+        data = self._submit(self._answers_all_correct()).data["data"]
+
+        for detail in data["details"]:
+            self.assertIn("poem_id", detail)
+            self.assertIsInstance(detail["poem_id"], int)
+            self.assertGreaterEqual(detail["poem_id"], 1)
+
+    def test_poem_id_matches_question_id_poem_part(self):
+        """poem_id 与 question_id 里的诗词标识一致（服务端同源，不会串）。"""
+        data = self._submit(self._answers_all_correct()).data["data"]
+
+        for detail in data["details"]:
+            expected = int(detail["question_id"].split(":", 1)[0])
+            self.assertEqual(detail["poem_id"], expected)
+
     def test_wrong_answer_exposes_correct_answer_and_analysis(self):
         """答错的题必须同时返回正确答案与解析，二者都不为空。"""
         questions = self._detail().data["data"]["questions"]

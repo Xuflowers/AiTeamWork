@@ -73,6 +73,19 @@
               正确答案：<strong class="text-ok">{{ formatAnswer(detail.correct_answer) }}</strong>
             </p>
             <p class="detail-analysis">解析：{{ detail.analysis }}</p>
+
+            <!-- v1.5 T2.6：答错的题可让 AI 进一步讲解 -->
+            <div v-if="!detail.correct" class="explain-area">
+              <el-button
+                type="primary"
+                plain
+                size="small"
+                :loading="explainLoadingId === detail.question_id"
+                @click="askAiExplain(detail)"
+              >
+                🤖 AI 讲解这道题
+              </el-button>
+            </div>
           </div>
         </div>
       </div>
@@ -81,6 +94,33 @@
         <el-button @click="goBack">返回关卡列表</el-button>
         <el-button type="primary" @click="retry">再闯一次</el-button>
       </div>
+
+      <!-- v1.5 T2.6：AI 讲解弹窗（destroy-on-close 保证关闭后清理内容） -->
+      <el-dialog
+        v-model="explainVisible"
+        title="🤖 AI 讲解"
+        width="560px"
+        destroy-on-close
+        @closed="resetExplain"
+      >
+        <div v-loading="explainLoading" class="ai-explain-content">
+          <p v-if="explainError" class="explain-error">{{ explainError }}</p>
+          <template v-else>
+            <div class="explain-poem">
+              <strong>{{ explainContext.stem }}</strong>
+              <span class="explain-poem-meta">{{ explainContext.typeLabel }}</span>
+            </div>
+            <div v-if="explainCached" class="explain-cached">
+              已命中缓存，未重复调用 AI
+            </div>
+            <div class="explain-body">{{ explainText }}</div>
+            <div v-if="explainModel" class="explain-meta">— 由 {{ explainModel }} 生成</div>
+          </template>
+        </div>
+        <template #footer>
+          <el-button @click="explainVisible = false">我知道了</el-button>
+        </template>
+      </el-dialog>
     </el-card>
 
     <!-- 答题页 -->
@@ -213,6 +253,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchLevel, submitLevel } from '@/api/challenge'
+import request from '@/api/request'
 
 const LETTERS = ['A', 'B', 'C', 'D']
 const JUDGE_OPTIONS = ['对', '错']
@@ -229,6 +270,16 @@ const loading = ref(false)
 const failed = ref(false)
 const submitting = ref(false)
 const result = ref(null)
+
+// ---- v1.5 T2.6 AI 讲解状态 ----
+const explainVisible = ref(false)
+const explainLoading = ref(false)
+const explainLoadingId = ref('')
+const explainText = ref('')
+const explainModel = ref('')
+const explainCached = ref(false)
+const explainError = ref('')
+const explainContext = ref({ stem: '', typeLabel: '' })
 
 const levelIndex = computed(() => Number(route.params.levelIndex))
 
@@ -363,6 +414,60 @@ async function submit() {
   } finally {
     submitting.value = false
   }
+}
+
+// v1.5 T2.6 — 调 #26 AI 讲解接口，为单道错题生成讲解
+async function askAiExplain(detail) {
+  if (!detail?.poem_id) {
+    ElMessage.warning('这道题缺少诗词信息，无法生成讲解')
+    return
+  }
+
+  explainContext.value = {
+    stem: detail.stem,
+    typeLabel: detail.type_label,
+  }
+  explainText.value = ''
+  explainModel.value = ''
+  explainCached.value = false
+  explainError.value = ''
+  explainLoadingId.value = detail.question_id
+  explainLoading.value = true
+  explainVisible.value = true
+
+  try {
+    // 单独设 timeout 25s：后端 AI_TIMEOUT=20s，大模型调用可能超过前端默认 10s，
+    // 不覆盖会出现「后端还在算、前端已超时」的假失败（见 issue #53 第 1 条）。
+    // 路径不带 /ai 前缀，实际挂载在 /api/v1/ 下（组长在 issue #58 裁定）。
+    const data = await request.post(
+      '/explain',
+      {
+        poem_id: detail.poem_id,
+        question_type: detail.type,
+        your_answer: formatAnswer(detail.your_answer),
+      },
+      { timeout: 25000 },
+    )
+    explainText.value = data.explanation
+    explainModel.value = data.model
+    explainCached.value = !!data.cached
+  } catch (error) {
+    // request 拦截器已弹过提示（AI 不可用时弹「AI 助手暂不可用」），
+    // 这里只把弹窗内容切成错误态，不重复弹 toast。
+    explainError.value = 'AI 讲解暂时不可用，请稍后再试'
+  } finally {
+    explainLoading.value = false
+    explainLoadingId.value = ''
+  }
+}
+
+// 弹窗关闭后清理，避免下次打开闪出上一次的内容
+function resetExplain() {
+  explainText.value = ''
+  explainModel.value = ''
+  explainCached.value = false
+  explainError.value = ''
+  explainContext.value = { stem: '', typeLabel: '' }
 }
 
 function retry() {
@@ -797,6 +902,67 @@ onMounted(load)
   font-size: 13px;
   color: $text-secondary;
   line-height: 1.7;
+}
+
+.explain-area {
+  margin-top: $spacing-md;
+}
+
+.ai-explain-content {
+  min-height: 80px;
+}
+
+.explain-poem {
+  padding: $spacing-md $spacing-base;
+  background: $sidebar-bg;
+  border-radius: $radius-base;
+  margin-bottom: $spacing-md;
+
+  strong {
+    font-family: $font-kai;
+    font-size: 15px;
+    color: $text-primary;
+  }
+}
+
+.explain-poem-meta {
+  display: block;
+  margin-top: $spacing-xs;
+  font-size: 12px;
+  color: $text-secondary;
+}
+
+.explain-cached {
+  margin-bottom: $spacing-sm;
+  padding: $spacing-xs $spacing-sm;
+  background: $primary-bg;
+  border-radius: $radius-base;
+  font-size: 12px;
+  color: $primary;
+}
+
+.explain-body {
+  font-family: $font-kai;
+  font-size: 15px;
+  line-height: 1.9;
+  color: $text-primary;
+  white-space: pre-wrap;
+}
+
+.explain-meta {
+  margin-top: $spacing-md;
+  font-size: 12px;
+  color: $text-secondary;
+}
+
+.explain-error {
+  margin: 0;
+  padding: $spacing-base;
+  background: $sidebar-bg;
+  border-left: 3px solid $danger;
+  border-radius: $radius-base;
+  font-size: 14px;
+  color: $text-regular;
 }
 
 .result-footer {
