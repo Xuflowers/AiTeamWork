@@ -48,7 +48,7 @@ function compact(fields) {
 }
 
 /**
- * #24 对话 —— POST /api/v1/ai/chat
+ * #24 对话 —— POST /api/v1/chat
  *
  * 多轮对话，可带诗词上下文与历史消息。后端单用户限流 20 次/分钟。
  *
@@ -61,14 +61,14 @@ function compact(fields) {
  */
 export function aiChat(payload = {}) {
   const { message, poem_id, history } = payload
-  return request.post('/ai/chat', compact({ message, poem_id, history }), {
+  return request.post('/chat', compact({ message, poem_id, history }), {
     ...AI_REQUEST,
     timeout: AI_CALL_TIMEOUT,
   })
 }
 
 /**
- * #25 自然语言搜诗 —— POST /api/v1/ai/search
+ * #25 自然语言搜诗 —— POST /api/v1/search
  *
  * ⚠️ **当前不可用：后端 #25 待 willow-yo 合入、暂不可用。**
  * `backend/ai/urls.py` 里 `path('search', ...)` 仍是注释状态，请求会 404。
@@ -87,11 +87,11 @@ export function aiChat(payload = {}) {
  */
 export function aiSearch(payload = {}) {
   const { query, page, size } = payload
-  return request.post('/ai/search', compact({ query, page, size }), { ...AI_REQUEST })
+  return request.post('/search', compact({ query, page, size }), { ...AI_REQUEST })
 }
 
 /**
- * #26 错题讲解 —— POST /api/v1/ai/explain
+ * #26 错题讲解 —— POST /api/v1/explain
  *
  * 命中 `ai_explanations` 缓存时直接返回 `cached: true`，未命中才调大模型。
  * 缓存 key 是 `(poem_id, question_type)`，`your_answer` 不参与 key 也不落库，
@@ -105,14 +105,14 @@ export function aiSearch(payload = {}) {
  */
 export function aiExplain(payload = {}) {
   const { poem_id, question_type, your_answer } = payload
-  return request.post('/ai/explain', compact({ poem_id, question_type, your_answer }), {
+  return request.post('/explain', compact({ poem_id, question_type, your_answer }), {
     ...AI_REQUEST,
     timeout: AI_CALL_TIMEOUT,
   })
 }
 
 /**
- * #27 AI 可用性探测 —— GET /api/v1/ai/status
+ * #27 AI 可用性探测 —— GET /api/v1/status
  *
  * 无入参，永远返回 200（本接口自身不因上游异常而报错）。
  * 用途：进入页面先探一次，`available: false` 时隐藏或置灰 AI 入口，不硬调 #24/#25/#26 吃 503。
@@ -127,5 +127,5 @@ export function aiExplain(payload = {}) {
  * @returns {Promise<{available: boolean, model: string, reason: string|null}>}
  */
 export function fetchAiStatus() {
-  return request.get('/ai/status', { ...AI_REQUEST })
+  return request.get('/status', { ...AI_REQUEST })
 }

@@ -38,23 +38,27 @@ const MSG_AI_UNAVAILABLE = 'AI 助手暂不可用'
  *
  * 1. **显式标记优先**：`config.aiRequest === true`。`src/api/ai.js` 的四个方法
  *    全部自带这个标记，此处完全不解析路径。这样与后端路由形态彻底解耦 ——
- *    将来后端哪怕把落点改成 `/api/v1/explain`（无 `ai/` 段）、或前端为迁就先改
- *    路径，标记都不会静默失效。
- * 2. **路径兜底次之**：仅在没有显式标记时才按路径认，且要求 `ai/` 是**路径开头**
- *    的那一段（`^\/?ai\/`），不再接受中间段落。
- *    存在的唯一原因是 `ReviewPlay.vue` / `ChallengePlay.vue` 的 AI 讲解按钮直接
- *    `request.post('/explain', ...)`，没走 `ai.js`、不会打标记；
- *    这些按钮是 v1.5 T2.5 / T2.6 已由 develop 合入。
+ *    后端路径无论怎么变，标记都不会静默失效。
+ * 2. **路径兜底次之**：仅在没有显式标记时才按路径认。
  *
- * 锚定到路径开头是刻意收紧的：`/mail/ai/x` 这类「非 AI 但中间含 ai 段」的路径
- * 不会再被误判（初版的正则 `/(^|\/)ai\//` 会命中它）。本项目的 `config.url`
- * 一律是相对 baseURL 的路径（`/chat` 等），不会带 `/api/v1` 前缀，
- * 所以锚定到开头不会漏判任何真实 AI 请求。
+ * ⚠️ **路径兜底的现状（issue #58 裁定后）**：四条 AI 接口的实际地址是
+ * `/api/v1/{chat,search,explain,status}`，**不含 `ai/` 段**。
+ * 所以原先「匹配 `ai/`」的兜底对新路径已经完全失效，已改为精确匹配这四条路径。
+ *
+ * 兜底存在的唯一原因：`ReviewPlay.vue` / `ChallengePlay.vue` 的 AI 讲解按钮
+ * 直接 `request.post('/explain', ...)`，没走 `ai.js`、不会打标记；
+ * 这两个按钮是 v1.5 T2.5 / T2.6 已由 develop 合入的既有代码。
+ *
+ * 收紧到「完整路径精确匹配」是刻意的：只认这四条，不做模糊匹配，
+ * 避免 `/explain` 之外的任何路径被误判成 AI 请求
+ * （`/mail/ai/x`、`/ai/explain` 等都不在列表内，不会命中）。
  */
+const AI_FALLBACK_PATHS = ['/chat', '/search', '/explain', '/status']
+
 function isAiRequest(config) {
   if (config?.aiRequest === true) return true
   const path = String(config?.url || '').split(/[?#]/)[0]
-  return /^\/?ai\//.test(path)
+  return AI_FALLBACK_PATHS.includes(path)
 }
 
 const service = axios.create({

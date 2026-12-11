@@ -82,17 +82,17 @@ function startServer() {
       res.end(JSON.stringify(body))
     }
     // AI 不可用：后端当前形态（HTTP 503 + 业务码 50301）
-    if (url === '/api/v1/ai/explain') return send(503, err(50301, 'AI 助手暂不可用'))
+    if (url === '/api/v1/explain') return send(503, err(50301, 'AI 助手暂不可用'))
     // 网关把状态改成 2xx 但业务码不变的形态（上一版报告 §三 第 4 行想验证的就是这个）
-    if (url === '/api/v1/ai/status') return send(200, err(50301, 'AI 助手暂不可用'))
+    if (url === '/api/v1/status') return send(200, err(50301, 'AI 助手暂不可用'))
     // 正常 AI 响应
-    if (url === '/api/v1/ai/chat') return send(200, ok({ reply: '床前明月光', cached: false }))
+    if (url === '/api/v1/chat') return send(200, ok({ reply: '床前明月光', cached: false }))
     // 既有 401 / 403 / 500 分支
     if (url === '/api/v1/auth/login') return send(401, err(40101, '令牌已过期'))
     if (url === '/api/v1/admin/users') return send(403, err(40301, '无权限'))
     if (url === '/api/v1/poems') return send(500, err(50001, '服务器异常，请稍后重试'))
     // 永不响应，用于构造真实的前端超时
-    if (url === '/api/v1/ai/hang') return
+    if (url === '/api/v1/hang') return
     send(404, err(40401, '未找到'))
   })
   return new Promise((resolve) => {
@@ -148,7 +148,7 @@ async function main() {
   //    所以它弹出的文案就是那个按钮的文案 —— 记下来供「改动前后对比」用。
   let reviewPlayMessage = null
   {
-    const r = await run(liveOrigin, () => service.post('/ai/explain', { poem_id: 1, question_type: 'fill' }))
+    const r = await run(liveOrigin, () => service.post('/explain', { poem_id: 1, question_type: 'fill' }))
     reviewPlayMessage = r.messages[0] ?? '(未弹出任何提示)'
     check('HTTP 503 + code 50301 → 提示「AI 助手暂不可用」',
       r.messages.length === 1 && r.messages[0] === 'AI 助手暂不可用', r)
@@ -159,7 +159,7 @@ async function main() {
 
   // 2. 关键：HTTP 200 + 业务码 50301 —— 由**成功**拦截器接住（上一版报告在此判错）
   {
-    const r = await run(liveOrigin, () => service.get('/ai/status'))
+    const r = await run(liveOrigin, () => service.get('/status'))
     check('HTTP 200 + code 50301 → 提示「AI 助手暂不可用」（成功拦截器分支）',
       r.messages.length === 1 && r.messages[0] === 'AI 助手暂不可用', r)
     check('HTTP 200 + code 50301 → 未清登录态、未跳登录页',
@@ -168,7 +168,7 @@ async function main() {
 
   // 3. 断网等价场景一：连接被拒（真实 ECONNREFUSED，没有 HTTP 响应）
   {
-    const r = await run(deadOrigin, () => service.post('/ai/explain', { poem_id: 1, question_type: 'fill' }))
+    const r = await run(deadOrigin, () => service.post('/explain', { poem_id: 1, question_type: 'fill' }))
     check('断网（连接被拒）点 AI 按钮 → 提示「AI 助手暂不可用」',
       r.messages.length === 1 && r.messages[0] === 'AI 助手暂不可用', r)
     check('断网点 AI 按钮 → 未清登录态、未跳登录页',
@@ -177,10 +177,18 @@ async function main() {
   }
 
   // 4. 断网等价场景二：真实前端超时（服务器不响应）
+  //    用 /hang 而非四条实际路径：刻意验证「超时 + aiRequest 标记」的组合，
+  //    即路径不在兜底列表内时，标记仍能让它被认作 AI 请求。
   {
-    const r = await run(liveOrigin, () => service.post('/ai/hang', {}, { timeout: 300 }))
-    check('AI 请求前端超时 → 提示「AI 助手暂不可用」',
+    const r = await run(liveOrigin, () => service.post('/hang', {}, { timeout: 300, aiRequest: true }))
+    check('AI 请求前端超时（带 aiRequest 标记）→ 提示「AI 助手暂不可用」',
       r.messages.length === 1 && r.messages[0] === 'AI 助手暂不可用', r)
+  }
+  // 4b. 超时但无标记且不在兜底路径内 → 走通用网络错误，不误伤
+  {
+    const r = await run(liveOrigin, () => service.post('/hang', {}, { timeout: 300 }))
+    check('前端超时 + 无标记 + 不在兜底路径 → 不显示 AI 文案（未误伤）',
+      r.messages.length === 1 && r.messages[0] !== 'AI 助手暂不可用', r)
   }
 
   // 5. 不误伤：非 AI 接口断网，仍是通用网络错误文案
@@ -192,33 +200,35 @@ async function main() {
 
   // 5b. 路径判定的边界：这些都不该被当成 AI 请求。
   //     注：以下是**无 aiRequest 标记**时的兜底路径判定；ai.js 的四个方法现在带标记，
-  //     不参与这套判定（见下方第 11、12 组用例）。
+  //     不参与这套判定。
   for (const url of ['/paint/1', '/poems?q=ai/explain', '/mail/2']) {
     const r = await run(deadOrigin, () => service.get(url))
     check(`断网时 ${url}（无标记）→ 不显示 AI 文案（路径兜底不误伤）`,
       r.messages.length === 1 && r.messages[0] !== 'AI 助手暂不可用', r)
   }
 
-  // 5c. F7 收紧路径兜底后的边界：`ai/` 只在路径**中间**出现的，不再被误判。
-  //     初版正则是 `/(^|\/)ai\//`，`/mail/ai/x` 会命中；收紧成 `^\/?ai\//` 后不会。
-  for (const url of ['/mail/ai/x', '/poems/ai/list']) {
+  // 5c. issue #58 裁定后的边界：AI 实际路径为 /{chat,search,explain,status}，不含 ai/ 段。
+  //     兜底改为精确匹配这四条，以下路径均不在列表内，必须不误判。
+  for (const url of ['/mail/ai/x', '/poems/ai/list', '/ai/explain', '/ai/chat']) {
     const r = await run(deadOrigin, () => service.get(url))
-    check(`断网时 ${url} → 不显示 AI 文案（ai 段不在开头，不误判）`,
+    check(`断网时 ${url} → 不显示 AI 文案（不在四条实际路径内，不误判）`,
       r.messages.length === 1 && r.messages[0] !== 'AI 助手暂不可用', r)
   }
 
   // 5d. F7 核心：标记优先，且与路径完全无关。
-  //     同一个「路径里没有 ai 段」的请求，带标记就必须显示 AI 文案 ——
-  //     这正是后端路由若保持 `/api/v1/explain`（无 ai/ 段）时不静默失效的保证。
+  //     任意路径（甚至不在四条兜底内）带标记就必须显示 AI 文案 ——
+  //     这是后端路由将来再变动时也不会静默失效的保证。
   {
-    const r = await run(deadOrigin, () => service.post('/explain', {}, { aiRequest: true }))
-    check('断网时 /explain + aiRequest 标记 → 提示「AI 助手暂不可用」（标记不依赖路径）',
+    const r = await run(deadOrigin, () => service.post('/nonexistent-ai-endpoint', {}, { aiRequest: true }))
+    check('断网时任意路径 + aiRequest 标记 → 提示「AI 助手暂不可用」（标记不依赖路径）',
       r.messages.length === 1 && r.messages[0] === 'AI 助手暂不可用', r)
   }
+  // 5e. /explain 在四条兜底路径内，即使无标记也应显示 AI 文案
+  //     （这是 ReviewPlay.vue / ChallengePlay.vue 直接调用时的实际情形）
   {
     const r = await run(deadOrigin, () => service.post('/explain', {}))
-    check('断网时 /explain 无标记 → 不显示 AI 文案（无标记不吃猜）',
-      r.messages.length === 1 && r.messages[0] !== 'AI 助手暂不可用', r)
+    check('断网时 /explain 无标记 → 仍提示「AI 助手暂不可用」（/explain 在兜底路径内）',
+      r.messages.length === 1 && r.messages[0] === 'AI 助手暂不可用', r)
   }
 
   // 6. 既有 401 行为未被破坏
@@ -247,7 +257,7 @@ async function main() {
 
   // 9. 正常 AI 响应不受影响
   {
-    const r = await run(liveOrigin, () => service.post('/ai/chat', { message: '你好' }))
+    const r = await run(liveOrigin, () => service.post('/chat', { message: '你好' }))
     check('AI 正常响应 → 解包出 data，且不弹任何提示',
       r.messages.length === 0 && r.payload?.reply === '床前明月光', r)
   }
@@ -263,10 +273,10 @@ async function main() {
     ai.aiExplain({ poem_id: 1, question_type: 'fill' })
     ai.fetchAiStatus()
     const expect = [
-      ['aiChat', 'post', '/ai/chat'],
-      ['aiSearch', 'post', '/ai/search'],
-      ['aiExplain', 'post', '/ai/explain'],
-      ['fetchAiStatus', 'get', '/ai/status'],
+      ['aiChat', 'post', '/chat'],
+      ['aiSearch', 'post', '/search'],
+      ['aiExplain', 'post', '/explain'],
+      ['fetchAiStatus', 'get', '/status'],
     ]
     expect.forEach((entry, i) => {
       const [name, method, url] = entry
