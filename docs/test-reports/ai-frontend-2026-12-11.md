@@ -7,7 +7,8 @@
 > 新增文件：`frontend/scripts/verify-ai-degraded.mjs`（+247）、`frontend/scripts/build-probe.mjs`（+229）
 
 改动行数说明：初版是 `18 1`（+18/−1）。本版在初版基础上补了断网降级与成功拦截器
-的 50301 兜底，`request.js` 变成 `52 1`。文件从 48 行长到 72 行（不含末尾空行）。
+的 50301 兜底，`request.js` 变成 `52 1`。文件从 develop 的 52 行长到 103 行
+（52 − 1 + 52 = 103，与 numstat 对得上）。
 
 ---
 
