@@ -13,5 +13,5 @@ urlpatterns = [
     path('status', views.ai_status, name='ai-status'),     # #27 GET  可用性探测
     path('chat', views.ai_chat, name='ai-chat'),           # #24 POST 多轮对话
     path('explain', views.ai_explain, name='ai-explain'),  # #26 POST 错题讲解
-    # path('search', ...)  — #25 自然语言搜诗，willow-yo 负责
+    path('search', views.ai_search, name='ai-search'),   # #25 POST 自然语言搜诗
 ]
