@@ -54,7 +54,7 @@ function compact(fields) {
  *
  * @param {Object} payload
  * @param {string} payload.message              必填，用户输入，1–2000 字符
- * @param {number} [payload.poem_id]            可选，带上该诗词的标题/作者/正文/译文/赏析作为上下文
+ * @param {number} [payload.poem_id]            可选，带上该诗词的标题/诗人/正文/译文/赏析作为上下文
  * @param {Array<{role: 'user'|'assistant', content: string}>} [payload.history]
  *        可选，历史消息。**封装层不做截断或改写**，「最多保留最近 10 轮」由后端把关。
  * @returns {Promise<{reply: string, model: string, usage: {prompt_tokens: number, completion_tokens: number}}>}
