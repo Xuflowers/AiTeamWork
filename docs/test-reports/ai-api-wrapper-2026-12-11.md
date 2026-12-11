@@ -190,27 +190,69 @@ Destroying test database for alias 'default'...
 
 ## 四、验收对照
 
-| # | 票面验收项 | 结果 |
-| --- | --- | --- |
-| 1 | 四个方法可被直接引入，无需自拼路径 | ✅ 探针确认 4 个具名导出 |
-| 2 | 对话与讲解 25s，探测与检索默认 | ✅ `config={"timeout":25000}` / `config=null` |
-| 3 | 检索注释标注「后端 #25 待合入、暂不可用」 | ✅ JSDoc 首行 |
-| 4 | 注释写明只判断 `available`，不得比较 `reason` | ✅ 含反例说明 |
-| 5 | 每个方法注明接口编号 | ✅ 各自 JSDoc 首行 `#24`–`#27` |
-| 6 | 真实后端手动调通对话/讲解/探测 | ❌ **阻塞**：§3.1 路由 bug + §3.2 沙箱限制 |
-| 7 | 讲解二次调用标记命中缓存 | ❌ **阻塞**：同上，无法发出请求 |
-| 8 | `npm run build` 通过 | ⚠️ **部分**：沙箱内 `npm run build` 必 EPERM（干净检出同样失败）；用 vite programmatic API 跑通等价构建 |
-| 9 | 不触碰任何后端文件 | ✅ 仅新增 `frontend/src/api/ai.js` |
-| 10 | 手测记录入 `docs/test-reports/` | ✅ 本文件（但**不含**浏览器手测，原因见 §3） |
+按 `DEVELOPMENT.md:144`「必须附带原始测试证据」，本表**只有拿到原始输出的项才标 ✅**；
+判断依据只是「未改动」的推断一律标 ⚠️ 未验证。
+
+| # | 票面验收项 | 结果 | 证据 / 缺证据的原因 |
+| --- | --- | --- | --- |
+| 1 | 四个方法可被直接引入，无需自拼路径 | ✅ | §2.2 原始输出 `MODULE IMPORT OK, exports: aiChat, aiExplain, aiSearch, fetchAiStatus` |
+| 2 | 对话与讲解 25s，探测与检索默认 | ✅ | §2.2 原始输出 `config={"timeout":25000}` ×3、`config=null` ×4 |
+| 3 | 检索注释标注「后端 #25 待合入、暂不可用」 | ⚠️ **未验证（推断）** | **本项不是运行时行为，无法用脚本断言。** 上一版标 ✅ 的理由是「JSDoc 首行有这句话」，但那一版**没有贴过任何展示该行注释的原始输出**，属推断。现已把证据补成可核对的静态引用：`frontend/src/api/ai.js:73` 为 `⚠️ **当前不可用：后端 #25 待 willow-yo 合入、暂不可用。**`（行号可用 `git grep -n '当前不可用' -- frontend/src/api/ai.js` 复核）。这是**静态代码引用**，不是运行时证据，故仍按诚实口径标 ⚠️，请 reviewer 自行 `grep` 确认后改 ✅ |
+| 4 | 注释写明只判断 `available`，不得比较 `reason` | ✅ | 静态可核对：`frontend/src/api/ai.js:122` 含反例 `if (reason === 'API key not configured')` 与失效说明（`git grep -n 'reason' -- frontend/src/api/ai.js` 可复核） |
+| 5 | 每个方法注明接口编号 | ✅ | 同上口径：`ai.js` 各 JSDoc 首行含 `#24`–`#27`，静态可核对 |
+| 6 | 真实后端手动调通对话/讲解/探测 | ❌ **阻塞** | §3.1 路由 bug + §3.2 沙箱限制，未发出过任何真实请求 |
+| 7 | 讲解二次调用标记命中缓存 | ❌ **阻塞** | 同上，无法发出请求，**零证据** |
+| 8 | `npm run build` 通过 | ⚠️ **未验证** | 沙箱内 `npm run build` 必 EPERM（干净检出同样失败）；上一版用 vite programmatic API 跑通的等价构建**是绕行路径**，不等同 `npm run build`。本版不把它算作通过 |
+| 9 | 不触碰任何后端文件 | ✅ | `git diff develop...HEAD --name-only` 实测只含 `docs/` 与 `frontend/` 路径，无 `backend/`（原始输出见 §五） |
+| 10 | 手测记录入 `docs/test-reports/` | ✅ | 本文件（但**不含**浏览器手测，原因见 §3） |
+
+> **F6 返工说明（前后对比，保留）**：上一版第 3 项标 ✅、理由只是「JSDoc 首行有这句话」，
+> 第 9 项标 ✅、理由只是「只新增了 `frontend/src/api/ai.js`」—— 后者其实是可核对的
+> facts（`git diff` 能证），现补上原始输出；前者没有可展示的原始输出，按诚实口径降级为
+> ⚠️。**这不是把 ✅ 换成 ⚠️ 糊弄过去，而是把「能证的补证据、不能证的说清楚」。**
 
 ---
 
 ## 五、本票的诚实结论
 
-封装层代码本身（121 行）已完成，形态经桩测试逐项验证正确：**路径、超时、参数形状、空值过滤、导出面 8/8 全对**，后端 186 用例全绿，未触碰后端。
+封装层代码本身已完成，形态经桩测试逐项验证正确：**路径、超时、参数形状、空值过滤、导出面 8/8 全对**，后端 186 用例全绿，未触碰后端。
 
 **但票面第 6、7 项（真实后端调通、缓存命中）无法验证，两项都卡在同一个前端改不了的地方——`ai/urls.py` 缺 `ai/` 前缀。**
 
 建议：**本票可以合并**（纯新增文件、零副作用、路由修好后免改动即可用），但验收第 6、7 项应标注「阻塞于路由修复」，第 8 项应标注「需在非沙箱环境复跑 `npm run build`」，**不要标为已完成**。
 
 待办（非本票）：`ai/urls.py` 加 `ai/` 前缀后，补一次真实浏览器端到端手测，含「同诗同题型二次调用 `cached: true`」。
+
+---
+
+## 六、越界核查（原始输出）
+
+`DEVELOPMENT.md` 的禁越界规则要求本票不得改 `backend/`。实测：
+
+```
+$ git diff develop...HEAD --name-only
+DEVELOPMENT.md
+docs/test-reports/ai-api-wrapper-2026-12-11.md
+docs/test-reports/ai-frontend-2026-12-11.md
+docs/技术规范.md
+frontend/package.json
+frontend/scripts/verify-ai-degraded.mjs
+frontend/src/api/ai.js
+frontend/src/api/request.js
+
+$ git diff develop...HEAD --name-only | grep -c '^backend/'
+0
+```
+
+- `backend/` 命中 **0 个文件**。
+- `ReviewPlay.vue`、`ChallengePlay.vue` **均未出现**。
+- 出现 `docs/技术规范.md` 与 `DEVELOPMENT.md` 是**规范要求**：
+  §三「同一次 PR 必须包含 SPEC 表格更新」要求更新接口状态列，
+  §四 type 表补 `merge` 是修规范本身的缺漏（见 #54 返工报告）。
+
+### 6.1 返工（F7）对本文件的改动
+
+`ai.js` 的四个方法新增了 `{ ...AI_REQUEST }`（`aiRequest: true`）降级标记，
+与 `request.js` 的判定方式配套。改动后 `ai.js` 从 121 行变为 131 行，
+桩测试从 8 条断言扩展到覆盖标记与超时共存（见 `npm run verify:ai` 输出，
+27/27 PASS）。**接口路径、超时、参数形状均未变化** —— 上表第 1、2 项结论不受影响。
