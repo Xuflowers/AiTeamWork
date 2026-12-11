@@ -11,8 +11,16 @@
  * 错误约定：AI_API_KEY 缺失 / 上游超时 / 上游报错时后端返回 HTTP 503 + 业务码 50301，
  * 拦截器已统一弹「AI 助手暂不可用」并 reject（不清登录态、不跳登录页）。
  * 调用方按需在 catch 里恢复按钮状态即可，无需再重复弹提示。
+ *
+ * 降级标记：本文件四个方法一律带 `aiRequest: true`。断网 / 连接被拒 / 前端超时时
+ * 请求压根拿不到 HTTP 响应、没有业务码可用，`request.js` 靠这个显式标记认出 AI 请求，
+ * 从而提示「AI 助手暂不可用」而**不解析请求路径**。标记由封装层负责，
+ * 页面调用方无需关心；后端路由形态若有变动也不影响判定。
  */
 import request from '@/api/request'
+
+/** 每个方法都带上的降级标记（见文件头「降级标记」）。 */
+const AI_REQUEST = { aiRequest: true }
 
 /**
  * 大模型调用超时（毫秒）。
@@ -54,6 +62,7 @@ function compact(fields) {
 export function aiChat(payload = {}) {
   const { message, poem_id, history } = payload
   return request.post('/ai/chat', compact({ message, poem_id, history }), {
+    ...AI_REQUEST,
     timeout: AI_CALL_TIMEOUT,
   })
 }
@@ -78,7 +87,7 @@ export function aiChat(payload = {}) {
  */
 export function aiSearch(payload = {}) {
   const { query, page, size } = payload
-  return request.post('/ai/search', compact({ query, page, size }))
+  return request.post('/ai/search', compact({ query, page, size }), { ...AI_REQUEST })
 }
 
 /**
@@ -97,6 +106,7 @@ export function aiSearch(payload = {}) {
 export function aiExplain(payload = {}) {
   const { poem_id, question_type, your_answer } = payload
   return request.post('/ai/explain', compact({ poem_id, question_type, your_answer }), {
+    ...AI_REQUEST,
     timeout: AI_CALL_TIMEOUT,
   })
 }
@@ -117,5 +127,5 @@ export function aiExplain(payload = {}) {
  * @returns {Promise<{available: boolean, model: string, reason: string|null}>}
  */
 export function fetchAiStatus() {
-  return request.get('/ai/status')
+  return request.get('/ai/status', { ...AI_REQUEST })
 }

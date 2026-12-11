@@ -30,17 +30,31 @@ const MSG_AI_UNAVAILABLE = 'AI 助手暂不可用'
 /**
  * 判断一个请求是否属于 AI 接口。
  *
- * 只认路径里的 `ai/` 段：baseURL 是 `/api/v1`，`request.post('/ai/explain')` 的
- * `config.url` 就是 `/ai/explain`；调用方若传绝对路径 `/api/v1/ai/chat` 同样命中。
- * 先剥掉 query / hash，避免 `/poems?q=ai/xxx` 这类搜索词被误判成 AI 请求。
- *
  * 用途仅限「请求拿不到 HTTP 响应」的场景（断网、连接被拒、前端超时）——
- * 此时没有业务码可用，只能按请求路径判断该不该说 AI 的话。
+ * 此时没有业务码可用，才需要另找依据判断该不该说 AI 的话。
  * 业务码仍是 AI 不可用的首要识别依据，本函数不参与业务码判定。
+ *
+ * 判定顺序（v1.5 code review F7 起）：
+ *
+ * 1. **显式标记优先**：`config.aiRequest === true`。`src/api/ai.js` 的四个方法
+ *    全部自带这个标记，此处完全不解析路径。这样与后端路由形态彻底解耦 ——
+ *    将来后端哪怕把落点改成 `/api/v1/explain`（无 `ai/` 段）、或前端为迁就先改
+ *    路径，标记都不会静默失效。
+ * 2. **路径兜底次之**：仅在没有显式标记时才按路径认，且要求 `ai/` 是**路径开头**
+ *    的那一段（`^\/?ai\/`），不再接受中间段落。
+ *    存在的唯一原因是 `ReviewPlay.vue` 的 AI 讲解按钮直接
+ *    `request.post('/ai/explain', ...)`，没走 `ai.js`、不会打标记；
+ *    该文件按 #52 票面「不改一行」的约束不能动（v1.5 T2.5 已由 develop 合入）。
+ *
+ * 锚定到路径开头是刻意收紧的：`/mail/ai/x` 这类「非 AI 但中间含 ai 段」的路径
+ * 不会再被误判（初版的正则 `/(^|\/)ai\//` 会命中它）。本项目的 `config.url`
+ * 一律是相对 baseURL 的路径（`/ai/chat` 等），不会带 `/api/v1` 前缀，
+ * 所以锚定到开头不会漏判任何真实 AI 请求。
  */
 function isAiRequest(config) {
+  if (config?.aiRequest === true) return true
   const path = String(config?.url || '').split(/[?#]/)[0]
-  return /(^|\/)ai\//.test(path)
+  return /^\/?ai\//.test(path)
 }
 
 const service = axios.create({
@@ -90,7 +104,8 @@ service.interceptors.response.use(
       ElMessage.error('无权限访问')
     } else if (!err.response && isAiRequest(err.config)) {
       // 断网 / 连接被拒 / 前端超时：AI 请求根本没拿到 HTTP 响应，也就没有业务码可用。
-      // 规格要求断网时同样显示「AI 助手暂不可用」，所以这里按请求路径兜底。
+      // 规格要求断网时同样显示「AI 助手暂不可用」，所以这里按请求标记（优先）
+      // 或请求路径（兜底）判断，详见 isAiRequest 注释。
       // `!err.response` 是关键约束：其它接口的网络错误仍走下面的通用分支，不误伤。
       ElMessage.error(MSG_AI_UNAVAILABLE)
     } else {

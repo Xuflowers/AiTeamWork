@@ -14,6 +14,9 @@
  * 2. 起一个真实的本机 HTTP 服务，让 axios 走真实 TCP 往返，得到真实的
  *    `err.response` / `err.config`；「断网」用真实 ECONNREFUSED 与真实超时构造。
  * 3. 断言用户看到的文案，以及登录态是否被动过。
+ * 4. （v1.5 code review F7 起）额外把 `@/api/request` 换成捕获桩，抓 `src/api/ai.js`
+ *    四个方法实际构造出的 config，确认它们都带 `aiRequest: true` 降级标记。
+ *    被验证的 `ai.js` 同样一行不改。
  *
  * 运行：node scripts/verify-ai-degraded.mjs   （在 frontend 目录下）
  */
@@ -35,11 +38,21 @@ export default {
 const STUB_USER_STORE = `
 export function useUserStore() { return globalThis.__probe.store }
 `
+// F7 专用：只在「捕获 ai.js 构造出的 config」这一步替换 @/api/request，
+// 其余用例里 request.js 走真实相对路径导入，不受影响。
+const STUB_API_REQUEST = `
+const capture = (method) => (url, body, config) => {
+  globalThis.__probe.calls.push({ method, url, body, config })
+  return Promise.resolve({ ok: true })
+}
+export default { post: (u, b, c) => capture('post')(u, b, c), get: (u, c) => capture('get')(u, null, c) }
+`
 
 const STUBS = new Map([
   ['element-plus', STUB_ELEMENT_PLUS],
   ['@/router', STUB_ROUTER],
   ['@/stores/user', STUB_USER_STORE],
+  ['@/api/request', STUB_API_REQUEST],
 ])
 
 registerHooks({
@@ -96,6 +109,7 @@ async function main() {
     messages: [],
     pushes: [],
     logoutCalls: 0,
+    calls: [],
     store: { token: 'fake-token', user: { role: 'USER' }, logout() { probe.logoutCalls += 1 } },
   }
   globalThis.__probe = probe
@@ -176,10 +190,34 @@ async function main() {
       r.messages.length === 1 && r.messages[0] !== 'AI 助手暂不可用', r)
   }
 
-  // 5b. 路径判定的边界：这些都不该被当成 AI 请求
+  // 5b. 路径判定的边界：这些都不该被当成 AI 请求。
+  //     注：以下是**无 aiRequest 标记**时的兜底路径判定；ai.js 的四个方法现在带标记，
+  //     不参与这套判定（见下方第 11、12 组用例）。
   for (const url of ['/paint/1', '/poems?q=ai/explain', '/mail/2']) {
     const r = await run(deadOrigin, () => service.get(url))
-    check(`断网时 ${url} → 不显示 AI 文案（路径判定不误伤）`,
+    check(`断网时 ${url}（无标记）→ 不显示 AI 文案（路径兜底不误伤）`,
+      r.messages.length === 1 && r.messages[0] !== 'AI 助手暂不可用', r)
+  }
+
+  // 5c. F7 收紧路径兜底后的边界：`ai/` 只在路径**中间**出现的，不再被误判。
+  //     初版正则是 `/(^|\/)ai\//`，`/mail/ai/x` 会命中；收紧成 `^\/?ai\//` 后不会。
+  for (const url of ['/mail/ai/x', '/poems/ai/list']) {
+    const r = await run(deadOrigin, () => service.get(url))
+    check(`断网时 ${url} → 不显示 AI 文案（ai 段不在开头，不误判）`,
+      r.messages.length === 1 && r.messages[0] !== 'AI 助手暂不可用', r)
+  }
+
+  // 5d. F7 核心：标记优先，且与路径完全无关。
+  //     同一个「路径里没有 ai 段」的请求，带标记就必须显示 AI 文案 ——
+  //     这正是后端路由若保持 `/api/v1/explain`（无 ai/ 段）时不静默失效的保证。
+  {
+    const r = await run(deadOrigin, () => service.post('/explain', {}, { aiRequest: true }))
+    check('断网时 /explain + aiRequest 标记 → 提示「AI 助手暂不可用」（标记不依赖路径）',
+      r.messages.length === 1 && r.messages[0] === 'AI 助手暂不可用', r)
+  }
+  {
+    const r = await run(deadOrigin, () => service.post('/explain', {}))
+    check('断网时 /explain 无标记 → 不显示 AI 文案（无标记不吃猜）',
       r.messages.length === 1 && r.messages[0] !== 'AI 助手暂不可用', r)
   }
 
@@ -212,6 +250,38 @@ async function main() {
     const r = await run(liveOrigin, () => service.post('/ai/chat', { message: '你好' }))
     check('AI 正常响应 → 解包出 data，且不弹任何提示',
       r.messages.length === 0 && r.payload?.reply === '床前明月光', r)
+  }
+
+  // 10. F7 配套：ai.js 的四个方法必须**真的**带上 aiRequest 标记。
+  //     这里把 @/api/request 换成捕获桩，抓 ai.js 实际构造出的 config，
+  //     ai.js 自己的代码一行不改。桩只影响这一组用例。
+  {
+    probe.calls = []
+    const ai = await import('../src/api/ai.js')
+    ai.aiChat({ message: '你好' })
+    ai.aiSearch({ query: '李白写的送别诗' })
+    ai.aiExplain({ poem_id: 1, question_type: 'fill' })
+    ai.fetchAiStatus()
+    const expect = [
+      ['aiChat', 'post', '/ai/chat'],
+      ['aiSearch', 'post', '/ai/search'],
+      ['aiExplain', 'post', '/ai/explain'],
+      ['fetchAiStatus', 'get', '/ai/status'],
+    ]
+    expect.forEach((entry, i) => {
+      const [name, method, url] = entry
+      const call = probe.calls[i]
+      check(`${name} 实际发出的 config 带 aiRequest:true（${method} ${url}）`,
+        !!call && call.method === method && call.url === url && call.config?.aiRequest === true,
+        { expect: { method, url, aiRequest: true }, actual: call ?? null })
+    })
+    // 超时没有被标记覆盖掉（aiSearch 走默认值，不传 timeout）
+    check('aiChat / aiExplain 的 25s 超时仍随标记一起传出',
+      probe.calls[0]?.config?.timeout === 25000 && probe.calls[2]?.config?.timeout === 25000,
+      { aiChat: probe.calls[0]?.config, aiExplain: probe.calls[2]?.config })
+    check('aiSearch / fetchAiStatus 不传 timeout（仍走默认 10s）',
+      probe.calls[1]?.config?.timeout === undefined && probe.calls[3]?.config?.timeout === undefined,
+      { aiSearch: probe.calls[1]?.config, fetchAiStatus: probe.calls[3]?.config })
   }
 
   server.close()
