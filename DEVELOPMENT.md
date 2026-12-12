@@ -123,12 +123,23 @@
 | refactor | 重构，不改变对外行为 |
 | test | 新增或修改测试 |
 | chore | 配置、依赖、目录结构 |
+| merge | 合并提交（见下方「merge commit 约定」） |
+
+**merge commit 约定**（本节 type 表的补充条款）：
+
+- 合入他人分支时若产生 merge commit，type 用 `merge`，**不要**借用 `feat`/`chore`。
+- scope 填**被合入的分支或 PR 的标识**，例如 `merge(#53)` 表示合入 PR #53。
+  这里的 `#N` 是 PR 号而非 issue 号 —— scope 表示「合入了谁」，不是「这解决了哪个问题」。
+- 完整的 issue 号与一句话说明写在描述里：`merge(#53): 合入 AI 接口封装（issue #53）`。
+- merge commit 不做代码审查对象：代码审查针对被合入分支自己的 feature commit。
+- **禁止**用 rebase / force push 改写已存在的 merge 历史，需要更正时新开 commit。
 
 示例：
 - `feat(auth): 实现注册接口，参数校验用户名唯一性`
 - `feat(challenge): 实现动态关卡随机抽题，每关 5 题且题型去重`
 - `docs(spec): 补全接口 #4-8 字段级定义，完成 G9`
 - `docs(spec): 补全 G10 JWT 过期时间 24h + 自动刷新 7d`
+- `merge(#53): 合入 AI 接口封装（issue #53）`
 
 ## 五、安全红线（AI 必须遵守）
 

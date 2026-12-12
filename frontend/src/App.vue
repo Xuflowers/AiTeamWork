@@ -19,6 +19,7 @@
               <el-menu-item index="/poems">诗词库</el-menu-item>
               <el-menu-item index="/challenge">闯关</el-menu-item>
               <el-menu-item index="/review">复习</el-menu-item>
+              <el-menu-item index="/ai/chat">AI 助手</el-menu-item>
               <el-menu-item index="/poet-timeline">诗人生平</el-menu-item>
             </template>
             <template v-else>

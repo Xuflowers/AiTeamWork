@@ -258,7 +258,7 @@ async function askAiExplain() {
     // 复习模式 = 填空式记忆，question_type 选 fill（后端支持 choice/judge/fill/match/arrange）
     // 单独设 timeout 25s（后端 AI_TIMEOUT=20s，大模型调用可能超过前端默认 10s）
     const data = await request.post(
-      '/ai/explain',
+      '/explain',
       { poem_id: poemId, question_type: 'fill', your_answer: '' },
       { timeout: 25000 }
     )

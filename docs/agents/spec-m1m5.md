@@ -41,7 +41,7 @@ class UserProfile(models.Model):
 ```
 
 - **密码哈希**：BCryptSHA256PasswordHasher（settings.py 首位）
-- **JWT**：HS256，access 1h / refresh 7d
+- **JWT**：HS256，单令牌，`JWT_EXPIRE_HOURS` 默认 24 小时；未实现 refresh token 与中途续期（G10 过期已实现，G11 黑名单本期不建）
 
 ---
 

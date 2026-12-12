@@ -382,6 +382,9 @@ def grade_level(level_index: int, answers):
 
         details.append({
             'question_id': qid,
+            # poem_id 显式下发：结果页要按题调 #26 AI 讲解，而 #26 需要 poem_id。
+            # 不让前端从 question_id 反解——那个格式对前端不透明（SPEC §4.2 #10）。
+            'poem_id': int(str(qid).split(':', 1)[0]),
             'type': question['type'],
             'type_label': question['type_label'],
             'stem': question['stem'],
