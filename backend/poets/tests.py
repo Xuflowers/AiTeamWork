@@ -107,7 +107,8 @@ class PoetTimelineTests(APITestCase):
     def test_timeline_poet_not_found(self):
         resp = self.client.get(DETAIL_URL.format(pk=9999))
         self.assertEqual(resp.status_code, 404)
-        self.assertEqual(resp.data["code"], 404)
+        # SPEC §4.3：资源不存在用五位数业务码 40401，不是裸 HTTP 404（issue #64）
+        self.assertEqual(resp.data["code"], 40401)
 
 
 class PoetEventListTests(APITestCase):

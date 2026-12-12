@@ -14,6 +14,8 @@ from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from poetry_platform.codes import CODE_BAD_REQUEST, CODE_NOT_FOUND
+
 from .models import Poet, PoetEvent
 from .serializers import (
     PoetSerializer,
@@ -57,7 +59,7 @@ def poet_list(request):
         # 诗人档案数量通常不大（几百量级），默认给大 page_size 避免前端还要加分页控件
         page_size = min(int(request.query_params.get('page_size', 1000)), 5000)
     except ValueError:
-        return _ok(message='page / page_size 必须是数字', code=400, status_code=status.HTTP_400_BAD_REQUEST)
+        return _ok(message='page / page_size 必须是数字', code=CODE_BAD_REQUEST, status_code=status.HTTP_400_BAD_REQUEST)
 
     pager = Paginator(qs, page_size)
     try:
@@ -83,7 +85,7 @@ def poet_timeline(request, pk):
     """
     poet = Poet.objects.prefetch_related('events').filter(pk=pk).first()
     if not poet:
-        return _ok(message='诗人不存在', code=404, status_code=status.HTTP_404_NOT_FOUND)
+        return _ok(message='诗人不存在', code=CODE_NOT_FOUND, status_code=status.HTTP_404_NOT_FOUND)
     ser = PoetTimelineSerializer(poet)
     return _ok(ser.data)
 

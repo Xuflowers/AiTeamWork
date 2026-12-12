@@ -17,6 +17,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from poetry_platform.codes import CODE_BAD_REQUEST, CODE_NOT_FOUND
+
 from .models import ReviewItem
 from .serializers import ReviewItemSerializer, ReviewRecordSerializer
 
@@ -59,7 +61,7 @@ def review_init(request):
     user_id = request.user.pk
     poem_ids = request.data.get('poem_ids')
     if not poem_ids or not isinstance(poem_ids, list):
-        return _ok(message='poem_ids 必须是非空数组', code=400, status_code=status.HTTP_400_BAD_REQUEST)
+        return _ok(message='poem_ids 必须是非空数组', code=CODE_BAD_REQUEST, status_code=status.HTTP_400_BAD_REQUEST)
 
     created_count = 0
     skipped_count = 0
@@ -95,7 +97,7 @@ def review_record(request):
     if not item:
         return _ok(
             message=f'该 poem_id 尚未初始化复习项，请先调用 /api/v1/review/init/',
-            code=404,
+            code=CODE_NOT_FOUND,
             status_code=status.HTTP_404_NOT_FOUND,
         )
 
