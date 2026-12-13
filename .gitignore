@@ -23,6 +23,7 @@ mvnw.cmd
 node_modules/
 dist/
 dist-ssr/
+.verify-ai-chat/
 .vite/
 coverage/
 npm-debug.log*
