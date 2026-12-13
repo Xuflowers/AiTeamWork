@@ -236,7 +236,7 @@ AI_BASE_URL = os.environ.get(
     'AI_BASE_URL',
     'https://open.bigmodel.cn/api/paas/v4/chat/completions',
 )
-AI_TIMEOUT = int(os.environ.get('AI_TIMEOUT', '20'))   # 单次调用超时秒
+AI_TIMEOUT = int(os.environ.get('AI_TIMEOUT', '60'))   # 单次调用超时秒（原 20s → 60s，复杂排序/匹配题 prompt 更长，首次调用大模型需 ~20-30s）
 AI_MAX_RETRY = int(os.environ.get('AI_MAX_RETRY', '1'))  # 上游失败重试次数（不超过 1 次）
 AI_RATE_LIMIT_PER_MIN = int(os.environ.get('AI_RATE_LIMIT_PER_MIN', '20'))  # 对话限流
 
