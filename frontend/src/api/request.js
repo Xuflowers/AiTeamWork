@@ -63,7 +63,7 @@ function isAiRequest(config) {
 
 const service = axios.create({
   baseURL: '/api/v1',  // vite proxy 会把 /api 转发到 Django
-  timeout: 10000,
+  timeout: 30000,     // 默认 30s（原 10s → 30s，后端 AI_TIMEOUT=60s，AI 专属接口调用时再显式覆盖 25-30s）
 })
 
 service.interceptors.request.use((config) => {
