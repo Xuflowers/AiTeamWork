@@ -2,7 +2,10 @@
  * 路由配置
  * - /auth/login 登录页（公开）
  * - /auth/register 注册页（公开）
- * - 其他路由：路由守卫检查登录态
+ * - meta.public: true  → 完全公开，未登录可访问
+ * - meta.role: 'X'     → 需要登录且角色必须是 X
+ * - meta.needAuth: true → 只要求登录，不限角色（AI 助手用这个）
+ * - 无上述 meta        → 兜底按登录态处理
  */
 import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '@/stores/user'
@@ -27,8 +30,13 @@ const routes = [
   { path: '/review', component: () => import('@/views/review/ReviewPlan.vue'), meta: { role: 'USER' } },
   { path: '/review/play', component: () => import('@/views/review/ReviewPlay.vue'), meta: { role: 'USER' } },
 
-  // v1.5 AI 智能助手（USER）
-  { path: '/ai/chat', component: () => import('@/views/ai/AIChat.vue'), meta: { role: 'USER' } },
+  // v1.5 AI 智能助手（仅要求登录，不限角色）
+  //
+  // 用 needAuth 而不是 role: 'USER'：后端四个 AI 接口（#24–#27）都是
+  // `@permission_classes([IsAuthenticated])`，只校验登录态、不区分角色。
+  // 前端若锁成 role:'USER'，管理员会被守卫弹回 /poems —— 但管理员同样需要
+  // 查诗词典故、核对赏析（issue #54）。前端不该加后端没有的限制。
+  { path: '/ai/chat', component: () => import('@/views/ai/AIChat.vue'), meta: { needAuth: true } },
 
   // M6 诗人生平时间线（公开）
   { path: '/poet-timeline', component: () => import('@/views/poet-timeline/PoetTimeline.vue'), meta: { public: true } },

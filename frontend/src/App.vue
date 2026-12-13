@@ -25,6 +25,7 @@
             <template v-else>
               <el-menu-item index="/poems">诗词库管理</el-menu-item>
               <el-menu-item index="/admin">用户管理</el-menu-item>
+              <el-menu-item index="/ai/chat">AI 助手</el-menu-item>
               <el-menu-item index="/poet-timeline">诗人档案</el-menu-item>
             </template>
           </el-menu>
