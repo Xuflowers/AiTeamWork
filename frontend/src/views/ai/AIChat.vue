@@ -67,7 +67,30 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, watch, onMounted, nextTick } from 'vue'
+
+const STORAGE_KEY = 'ai-chat-messages'
+
+function loadMessages() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) return JSON.parse(raw)
+  } catch { /* 忽略损坏数据 */ }
+  return []
+}
+
+function saveMessages(msgs) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(msgs))
+  } catch { /* 忽略 quota */ }
+}
+
+// 防 XSS：把 & < > " ' 转义，然后 \n 变 <br>
+function escapeHtml(text) {
+  const d = document.createElement('div')
+  d.textContent = text
+  return d.innerHTML
+}
 import { ElMessage } from 'element-plus'
 import { aiChat, fetchAiStatus } from '@/api/ai'
 
@@ -86,7 +109,9 @@ async function checkAiStatus() {
 }
 
 // —— 对话状态 ——
-const messages = ref([]) // [{role: 'user'|'assistant', content: string, model?: string}]
+const messages = ref(loadMessages()) // [{role, content, model?}]
+watch(messages, (v) => saveMessages(v), { deep: true })
+
 const input = ref('')
 const loading = ref(false)
 const messageArea = ref(null)
@@ -107,8 +132,8 @@ function scrollToBottom() {
 
 function formatContent(text) {
   if (!text) return ''
-  // 简单换行转 <br>，保持纯文本渲染（后续可加 markdown）
-  return text.replace(/\n/g, '<br>')
+  // 先 escape 防 XSS，再把 \n 转 <br>
+  return escapeHtml(text).replace(/\n/g, '<br>')
 }
 
 function sendQuick(text) {
@@ -118,6 +143,7 @@ function sendQuick(text) {
 
 function clearAll() {
   messages.value = []
+  localStorage.removeItem(STORAGE_KEY)
 }
 
 async function handleSend() {
