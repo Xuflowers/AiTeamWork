@@ -5,7 +5,7 @@
 -->
 <template>
   <!-- 页面整体：禁滚动 + 固定视口高度 -->
-  <div class="page poet-timeline-page">
+  <div class="page page--full poet-timeline-page">
     <h2 class="page-title">📜 诗人生平时间线</h2>
 
     <!-- 筛选条 -->
@@ -157,15 +157,8 @@ onMounted(loadPoets)
 <!-- 所有颜色/字体引用 tokens（规约 §2.3 禁止硬编码 Element Plus 默认色）-->
 <style lang="scss" scoped>
 // ---- 页面：禁滚动 + 固定视口 ----
-.page {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0;
-  height: 100%;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
+// 满高与居中留白由 styles/global.scss 的 .page + .page--full 提供（#31），
+// 此前这里是硬编码的 1200px / 0，改主容器宽度得回头改这一处，容易与令牌脱节。
 .page-title {
   font-family: $font-song;
   font-size: 20px;

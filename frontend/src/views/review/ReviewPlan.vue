@@ -149,7 +149,7 @@ onMounted(loadAll)
 
 <style lang="scss" scoped>
 // ---- 页面骨架 ----
-.page { max-width: 1200px; margin: 0 auto; padding: 24px 16px; }
+// .page 的公共部分已收口到 styles/global.scss（#31），这里不再重复定义，页内只保留特有样式。
 
 // ---- 统计面板（§6.5 分色）----
 .stat-row { margin-bottom: 16px; }

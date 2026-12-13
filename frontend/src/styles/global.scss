@@ -18,6 +18,26 @@
   background-color: #fffaf3;
 }
 
+// 标准页容器：内容居中、四周留白（规约 §6.1 主内容区）
+// 提到这里是为了收口 §9.4 红线③「禁在 SFC 重复定义公共卡片/按钮样式」——
+// 此前 7 个视图各自 scoped 了一遍 .page，改一处令牌要改七处，且有两处硬编码 1200px / 24px 绕过令牌。
+// 视图根元素统一写 class="page"，只有排版确有差异时才在专属类里覆盖（如 .challenge-play-page 的 680px）。
+.page {
+  max-width: $content-max;
+  margin: 0 auto;
+  padding: $spacing-xl $spacing-base;
+}
+
+// 满高页：页面级不滚动，由内部区块各自滚动（闯关列表、诗人时间线这类左右 / 上下分栏的视图）。
+// padding 归零是因为这些视图自己用 header 撑满宽度，留白交给内层。
+.page--full {
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
 // ---- 过渡（规约 §7.1）----
 .fade-enter-active, .fade-leave-active { transition: opacity 0.15s ease; }
 .fade-enter-from,   .fade-leave-to     { opacity: 0; }
