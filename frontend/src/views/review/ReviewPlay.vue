@@ -82,7 +82,7 @@
           </el-button>
         </div>
 
-        <!-- 答错后：AI 讲解按钮（v1.5 T2.5）-->
+        <!-- 答错后：AI 讲解 + 手动下一首（v1.5 bugfix: 不自动跳下一首，等用户看完讲解）-->
         <div v-if="answered && !lastAnswerCorrect" class="explain-area">
           <el-button
             type="primary"
@@ -92,6 +92,7 @@
           >
             🤖 AI 帮我讲解这首诗
           </el-button>
+          <el-button style="margin-left: 8px" @click="next">继续下一首 →</el-button>
           <p class="explain-hint">答错了？让 AI 帮你梳理重点和记忆要点</p>
         </div>
 
@@ -244,8 +245,10 @@ async function submitAnswer(isCorrect) {
     return
   }
 
-  // 2.5 秒后自动下一首（给用户看清答题反馈）
-  setTimeout(() => next(), 1500)
+  // 答对自动下一首；答错停下看 AI 讲解（setTimeout 只在答对时触发）
+  if (isCorrect) {
+    setTimeout(() => next(), 1500)
+  }
 }
 
 // v1.5 T2.5 — 调 #26 AI 讲解接口
