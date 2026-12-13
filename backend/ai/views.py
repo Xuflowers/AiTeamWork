@@ -120,6 +120,61 @@ def _get_poem_context(poem_id: int) -> Optional[str]:
 
 
 # ---------------------------------------------------------------------------
+# 辅助：从用户 message 里自动检索本平台诗词库（chat 无 poem_id 时兜底）
+# ---------------------------------------------------------------------------
+
+AUTO_LOOKUP_MAX = 3   # 最多注入 3 首，避免 prompt 太长
+AUTO_LOOKUP_MIN_LEN = 2  # 关键词最短 2 字，避免搜出太多噪音
+
+
+def _auto_lookup_poems(message: str) -> str:
+    """用户没传 poem_id 时，从 message 里搜本平台诗词库的诗名/作者/朝代。
+
+    返回空字符串表示没命中任何平台诗词 —— 交给 AI 自由回答。
+
+    检索策略（94 首诗 / 20 位诗人，极轻量）：
+      1. 诗人名预加载（20 个），检查 message 里出现的诗人 → 筛诗
+      2. 反向匹配：平台 title 是否被 message 包含（"静夜思" in "静夜思的作者是谁"）
+      3. OR 模糊搜 title__icontains / content__icontains 全 message
+    """
+    from poems.models import Poem
+    from poets.models import Poet
+
+    matched_ids: set[int] = set()
+
+    # 1. 诗人名匹配（20 个预加载，极快）
+    poet_names = list(Poet.objects.values_list('name', flat=True))
+    hit_poet_names = {n for n in poet_names if n and n in message}
+    if hit_poet_names:
+        matched_ids.update(
+            Poem.objects.filter(poet__name__in=hit_poet_names).values_list('pk', flat=True)
+        )
+
+    # 2. 反向 title 匹配（94 首，检查 title 是否被 message 包含）
+    for pk, title in Poem.objects.values_list('pk', 'title'):
+        if title and title in message:
+            matched_ids.add(pk)
+
+    # 3. content 模糊匹配（兜底：搜正文片段）
+    content_hits = Poem.objects.filter(content__icontains=message[:12]).values_list('pk', flat=True)
+    matched_ids.update(content_hits)
+
+    if not matched_ids:
+        return ''
+
+    poems = Poem.objects.filter(pk__in=matched_ids)[:AUTO_LOOKUP_MAX]
+    hit_count = poems.count()
+
+    # 拼成简短上下文
+    lines = [f'【系统参考】本平台诗词库命中 {hit_count} 首相关诗词，请优先用这些内容回答：']
+    for p in poems:
+        poet_name = p.poet.name if p.poet else '未知'
+        content_trim = (p.content or '')[:60].replace('\n', ' ')
+        lines.append(f'  · 《{p.title}》{poet_name}（{p.dynasty or "?"}）: {content_trim}...')
+    return '\n'.join(lines)
+
+
+# ---------------------------------------------------------------------------
 # #27 AI 可用性探测 GET /api/v1/ai/status
 # ---------------------------------------------------------------------------
 
@@ -190,7 +245,7 @@ def ai_chat(request) -> Response:
             if role not in ('user', 'assistant') or not isinstance(content, str):
                 return _err(CODE_BAD_REQUEST, 'history 元素需含 role(user|assistant) + content 字符串', HTTP_400)
 
-    # 上下文：system prompt + poem 上下文（如果有）
+    # 上下文：system prompt + poem 上下文（如果有）+ 自动检索平台诗词库（兜底）
     context_parts = [CHAT_SYSTEM_PROMPT]
     if poem_id is not None:
         try:
@@ -202,6 +257,11 @@ def ai_chat(request) -> Response:
         if poem_ctx is None:
             return _err(CODE_NOT_FOUND, f'poem_id={poem_id_int} 不存在', HTTP_404)
         context_parts.append(f'当前用户正在学习以下诗词，请以此为对话背景：\n{poem_ctx}')
+    else:
+        # 无指定 poem_id —— 自动从 message 里检索平台诗词库，命中则注入
+        auto_ctx = _auto_lookup_poems(message)
+        if auto_ctx:
+            context_parts.append(auto_ctx)
 
     context = '\n\n'.join(context_parts)
 
