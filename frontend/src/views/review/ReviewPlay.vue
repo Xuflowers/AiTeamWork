@@ -62,12 +62,11 @@
           <p>点击查看正文</p>
         </div>
 
-        <!-- 答题区：答完之前禁止按钮重复点击 -->
-        <div class="answer-area">
+        <!-- 答题区：答完后隐藏（答对自动跳，答错显示 AI 讲解 + 继续按钮）-->
+        <div class="answer-area" v-show="!answered">
           <el-button
             size="large"
             type="success"
-            :disabled="answered"
             @click="submitAnswer(true)"
           >
             ✔ 我记住了
@@ -75,7 +74,6 @@
           <el-button
             size="large"
             type="danger"
-            :disabled="answered"
             @click="submitAnswer(false)"
           >
             ✘ 还没记住
