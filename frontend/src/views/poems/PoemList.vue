@@ -178,6 +178,15 @@ const hasActiveFilter = computed(() => activeConditionCount.value > 0)
  * request.js 的拦截器已经把统一错误体的 message 弹成 toast 了，但它 reject 的是
  * 原始 axios error，err.message 是「Request failed with status code 404」这类英文，
  * 直接塞进 el-result 的 sub-title 会很突兀。
+ *
+ * ⚠️ 关键区分（issue #84）：走到这里的不一定是 axios 错误。
+ * 渲染期抛出的 TypeError、取值越界、undefined 调属性等**代码异常**也会被
+ * 外层的 try/catch 捞到。旧实现在 `!status` 时一律说「无法连接后端服务」，
+ * 结果把代码 bug 误报成网络故障 —— 让排查方向整个跑偏。
+ *
+ * 现在用 `isAxiosError` 区分：
+ *   - 是 axios 错误且没有 response → 真的是网络层问题（断网 / 后端没起 / 跨域被拦）
+ *   - 不是 axios 错误           → 代码异常，明说「页面出错」并把原始信息带上
  */
 function describeError(err) {
   const status = err?.response?.status
@@ -190,7 +199,17 @@ function describeError(err) {
   if (status === 404) return '请求的接口不存在，请确认后端已启动并是最新版本'
   if (status >= 500) return '后端服务异常，请稍后重试'
   if (err?.code === 'ECONNABORTED') return '请求超时，请检查后端是否已启动'
-  if (!status) return '无法连接后端服务，请确认后端已启动（默认 8000 端口）'
+
+  // 没有 HTTP 响应：要分清是「网络真的不通」还是「代码自己抛的异常」
+  if (!status) {
+    if (!err?.isAxiosError) {
+      // 非 axios 错误 —— 这是前端代码问题，不是后端问题。
+      // 把原始信息原样带出来，方便直接定位；不要再说「连不上后端」误导排查。
+      const raw = err?.message || String(err)
+      return `页面渲染出错：${raw}（请把这条信息发给开发者，不是后端故障）`
+    }
+    return '无法连接后端服务，请确认后端已启动（默认 8000 端口）'
+  }
   return err?.message || '加载失败，请稍后重试'
 }
 
