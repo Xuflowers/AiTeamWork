@@ -180,6 +180,15 @@ const hasActiveFilter = computed(() => activeConditionCount.value > 0)
  * 直接塞进 el-result 的 sub-title 会很突兀。
  */
 function describeError(err) {
+  // request.js 两条 reject 路径（v1.5 改动确认）：
+  //   路径 A（HTTP 4xx/5xx 或无网络）→ reject(err)       — axios error，有 .response
+  //   路径 B（HTTP 200 但业务码非 0）→ reject(body)       — 只有 {code, message}，无 .response
+  // describeError 必须同时覆盖两者，否则路径 B 会误报「无法连接后端」
+  if (err && typeof err === 'object' && !err.response && 'code' in err) {
+    const m = String(err.message || '')
+    if (/[\u4e00-\u9fa5]/.test(m)) return m
+    return `请求失败 (code=${err.code})`
+  }
   const status = err?.response?.status
   const code = err?.response?.data?.code
   const serverMessage = err?.response?.data?.message
@@ -221,7 +230,17 @@ async function loadList() {
     }
     syncUrl()
   } catch (err) {
-    // 提示条已由 request.js 拦截器弹出，这里只把界面切到错误态，不再重复弹 toast
+    // 诊断 log：把完整 err 对象打印出来，F12 → Console 看就能知道 axios 到底 reject 了什么
+    // 正常情况下 poet=17 后端返回 HTTP 200 code=0 不应该进 catch — 进了就说明有问题
+    console.warn('[PoemList loadList FAILED]', {
+      err,
+      'err.response': err?.response,
+      'err.response.status': err?.response?.status,
+      'err.response.data': err?.response?.data,
+      'err.code': err?.code,
+      'err.message': err?.message,
+      hasCodeOnly: !err?.response && typeof err === 'object' && 'code' in err,
+    })
     error.value = describeError(err)
     items.value = []
     total.value = 0
