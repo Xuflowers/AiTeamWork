@@ -120,6 +120,45 @@ def _get_poem_context(poem_id: int) -> Optional[str]:
 
 
 # ---------------------------------------------------------------------------
+# 辅助：平台元信息概览（总数 / 诗人 / 朝代 —— 让 AI 能回答 "你们有多少" 这类问题）
+# ---------------------------------------------------------------------------
+
+def _build_platform_overview() -> str:
+    """总是注入给 chat 接口的平台概览。
+
+    解决用户问 "你们平台有多少诗" / "有哪些诗人" / "覆盖哪些朝代" 这类问题时，
+    关键词检索命不中 → AI 瞎回答的问题。
+    每次 chat 都查一次（94 首诗 / 20 位诗人，两次 COUNT + 一次 DISTINCT，极轻量）。
+    """
+    from poems.models import Poem
+    from poets.models import Poet
+
+    poem_count = Poem.objects.count()
+    poet_count = Poet.objects.count()
+    dynasties = list(
+        Poem.objects.exclude(dynasty='')
+        .values_list('dynasty', flat=True)
+        .distinct()
+        .order_by('dynasty')
+    )
+    dynasty_str = '、'.join(dynasties) if dynasties else '（未标注）'
+
+    # 最多列 15 位诗人，避免 prompt 太长
+    top_poets = list(
+        Poet.objects.values_list('name', flat=True)[:15]
+    )
+    poet_str = '、'.join(top_poets)
+
+    return (
+        f'【本平台诗词库概览 —— 请据此回答用户关于本平台数据的问题】\n'
+        f'  · 诗词总数：{poem_count} 首\n'
+        f'  · 诗人总数：{poet_count} 位\n'
+        f'  · 覆盖朝代：{dynasty_str}\n'
+        f'  · 主要诗人：{poet_str}'
+    )
+
+
+# ---------------------------------------------------------------------------
 # 辅助：从用户 message 里自动检索本平台诗词库（chat 无 poem_id 时兜底）
 # ---------------------------------------------------------------------------
 
@@ -245,8 +284,9 @@ def ai_chat(request) -> Response:
             if role not in ('user', 'assistant') or not isinstance(content, str):
                 return _err(CODE_BAD_REQUEST, 'history 元素需含 role(user|assistant) + content 字符串', HTTP_400)
 
-    # 上下文：system prompt + poem 上下文（如果有）+ 自动检索平台诗词库（兜底）
+    # 上下文：system prompt + 平台概览（总是注入）+ poem 上下文（如果有）+ 自动检索命中（如果有）
     context_parts = [CHAT_SYSTEM_PROMPT]
+    context_parts.append(_build_platform_overview())
     if poem_id is not None:
         try:
             poem_id_int = int(poem_id)
