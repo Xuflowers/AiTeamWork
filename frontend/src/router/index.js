@@ -43,6 +43,8 @@ const routes = [
 
   // M5 管理员（ADMIN）
   { path: '/admin', component: () => import('@/views/admin/UserManage.vue'), meta: { role: 'ADMIN' } },
+  // v1.6 资料管理（RAG 知识库，上传/预览/入库/删除）
+  { path: '/admin/documents', component: () => import('@/views/admin/Documents.vue'), meta: { role: 'ADMIN' } },
 
   { path: '/:pathMatch(.*)*', redirect: '/poems' },
 ]

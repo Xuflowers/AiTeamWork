@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     'poets',        # M6
     'favorites',    # 收藏 #17 #18
     'ai',           # AI 智能助手 v1.5 (#24 #25 #26 #27)
+    'knowledge',    # v1.6 RAG 资料库（管理员上传 + 向量检索）
 ]
 
 # ============================================================================
@@ -239,6 +240,56 @@ AI_BASE_URL = os.environ.get(
 AI_TIMEOUT = int(os.environ.get('AI_TIMEOUT', '60'))   # 单次调用超时秒（原 20s → 60s，复杂排序/匹配题 prompt 更长，首次调用大模型需 ~20-30s）
 AI_MAX_RETRY = int(os.environ.get('AI_MAX_RETRY', '1'))  # 上游失败重试次数（不超过 1 次）
 AI_RATE_LIMIT_PER_MIN = int(os.environ.get('AI_RATE_LIMIT_PER_MIN', '20'))  # 对话限流
+
+
+# ============================================================================
+# v1.6 MCP + ReAct Agent 配置
+# ----------------------------------------------------------------------------
+# 对话模型走 OpenAI 兼容协议，LLM_BASE_URL 是**根地址**（不含 /chat/completions），
+# 与上面 AI_BASE_URL（完整地址，给 requests 直接 POST 用）区别开，别混。
+# LLM_API_KEY 留空时自动回落 AI_API_KEY，已有智谱 Key 的组员不用重复配置。
+# ============================================================================
+
+LLM_BASE_URL = os.environ.get('LLM_BASE_URL', 'https://open.bigmodel.cn/api/paas/v4')
+LLM_API_KEY = os.environ.get('LLM_API_KEY', '')        # 空 = 回落 AI_API_KEY
+LLM_MODEL_NAME = os.environ.get('LLM_MODEL_NAME', AI_MODEL)
+LLM_TEMPERATURE = float(os.environ.get('LLM_TEMPERATURE', '0.3'))
+
+# Agent 图执行步数上限（不是模型调用次数）。简单图：一次工具往返 2 步，留足重查余量
+AGENT_RECURSION_LIMIT = int(os.environ.get('AGENT_RECURSION_LIMIT', '14'))
+
+# 诗词 MCP 工具服务（独立进程：python mcp_server.py）
+MCP_HOST = os.environ.get('MCP_HOST', '127.0.0.1')
+MCP_PORT = int(os.environ.get('MCP_PORT', '8100'))
+MCP_PATH = os.environ.get('MCP_PATH', '/mcp')
+MCP_SERVER_NAME = os.environ.get('MCP_SERVER_NAME', 'poetry')
+MCP_TIMEOUT = int(os.environ.get('MCP_TIMEOUT', '30'))
+
+
+# ============================================================================
+# v1.6 RAG 知识库配置
+# ----------------------------------------------------------------------------
+# 文档向量化走硅基流动 bge-m3（OpenAI 兼容 /embeddings 接口）；
+# 向量库走 Chroma 的**服务模式**（独立进程 chroma run --port 8002），
+# Django 与 MCP 两个进程连同一个服务，不能各自用 PersistentClient 存一份。
+# EMBEDDING_API_KEY 留空时资料入库与资料检索都不可用，接口统一返回 50301。
+# ============================================================================
+
+EMBEDDING_BASE_URL = os.environ.get('EMBEDDING_BASE_URL', 'https://api.siliconflow.cn/v1')
+EMBEDDING_API_KEY = os.environ.get('EMBEDDING_API_KEY', '')
+EMBEDDING_MODEL = os.environ.get('EMBEDDING_MODEL', 'BAAI/bge-m3')
+EMBEDDING_TIMEOUT = int(os.environ.get('EMBEDDING_TIMEOUT', '30'))
+
+CHROMA_HOST = os.environ.get('CHROMA_HOST', '127.0.0.1')
+CHROMA_PORT = int(os.environ.get('CHROMA_PORT', '8002'))
+CHROMA_COLLECTION = os.environ.get('CHROMA_COLLECTION', 'poetry_docs')
+
+# 原始资料存放目录（相对 backend/），上传文件不会进 git（见 .gitignore 的 data/）
+KB_DIR = BASE_DIR / os.environ.get('KB_DIR', 'data/kb')
+KB_CHUNK_SIZE = int(os.environ.get('KB_CHUNK_SIZE', '500'))       # 单块字符数
+KB_CHUNK_OVERLAP = int(os.environ.get('KB_CHUNK_OVERLAP', '50'))  # 相邻块重叠字符数
+KB_RETRIEVE_TOP_K = int(os.environ.get('KB_RETRIEVE_TOP_K', '4'))  # 检索返回条数
+KB_MAX_UPLOAD_MB = int(os.environ.get('KB_MAX_UPLOAD_MB', '10'))   # 上传大小上限
 
 
 # ============================================================================

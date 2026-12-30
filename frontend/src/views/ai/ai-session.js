@@ -290,6 +290,11 @@ export function describeChatError(err) {
   if (code === 40001) {
     return rawMessage || '提问内容不合规，换个说法试试。'
   }
+  // SSE 链路自己抛的错（工具服务没起、流中断等）：请求已经发出去了，
+  // 不能再说「连不上后端」，直接把后端给的原因显示出来
+  if (err?.fromStream) {
+    return rawMessage || '对话中断了，请重试。'
+  }
   if (!err?.response) {
     return '连不上后端服务，请确认后端已启动（默认 8000 端口）后重试。'
   }

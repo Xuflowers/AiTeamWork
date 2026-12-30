@@ -14,12 +14,16 @@ SPEC §4.5：
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import queue
 import threading
 import time
 from collections import defaultdict
 from typing import Optional
 
 from django.db.models import Q
+from django.http import StreamingHttpResponse
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -27,6 +31,8 @@ from rest_framework.response import Response
 
 from . import client
 from .models import AiExplanation
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -471,3 +477,111 @@ def ai_search(request) -> Response:
         'size': size,
         'parsed': parsed,
     })
+
+
+# ---------------------------------------------------------------------------
+# v1.6 —— MCP + ReAct Agent 对话（#28 #29）
+# ---------------------------------------------------------------------------
+
+
+def _validate_agent_body(body) -> tuple[Optional[str], Optional[list], Optional[Response]]:
+    """校验 message / history，返回 (message, history, 错误响应)。"""
+    message = body.get('message')
+    if not message or not isinstance(message, str):
+        return None, None, _err(CODE_BAD_REQUEST, 'message 字段缺失或非字符串', HTTP_400)
+    if not (1 <= len(message) <= MAX_MESSAGE_LEN):
+        return None, None, _err(CODE_BAD_REQUEST, f'message 长度需 1–{MAX_MESSAGE_LEN} 字符', HTTP_400)
+
+    history = body.get('history') or []
+    if not isinstance(history, list) or len(history) > MAX_HISTORY_ROUNDS * 2:
+        return None, None, _err(CODE_BAD_REQUEST, f'history 需为数组，最多 {MAX_HISTORY_ROUNDS} 轮', HTTP_400)
+    for item in history:
+        if not isinstance(item, dict):
+            return None, None, _err(CODE_BAD_REQUEST, 'history 元素需为对象', HTTP_400)
+        role = item.get('role')
+        content = item.get('content')
+        if role not in ('user', 'assistant') or not isinstance(content, str):
+            return None, None, _err(
+                CODE_BAD_REQUEST, 'history 元素需含 role(user|assistant) + content 字符串', HTTP_400
+            )
+    return message, history, None
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def ai_chat_ask(request) -> Response:
+    """POST /api/v1/ai/chat/ask —— Agent 单轮问答（会自己调 MCP 工具查库）。"""
+    if not _check_rate_limit(request.user.pk):
+        return _err(CODE_RATE_LIMIT, f'限流：每用户每分钟 {RATE_LIMIT_PER_MIN} 次', HTTP_429)
+
+    message, history, error = _validate_agent_body(request.data or {})
+    if error:
+        return error
+
+    from . import agent  # 延迟导入：避免启动 / 跑测试时就加载 langchain
+
+    authorization = request.META.get('HTTP_AUTHORIZATION', '')
+    try:
+        result = asyncio.run(agent.ask(message, history, authorization))
+    except agent.AgentUnavailable as exc:
+        return _err(CODE_AI_UNAVAILABLE, str(exc), HTTP_503)
+
+    return _ok(data=result)
+
+
+def _event_stream(message: str, history: list, authorization: str):
+    """把异步的 Agent 事件流桥接成同步生成器。
+
+    为什么不用 async view：DRF 的 @api_view 不支持 async 视图，
+    而 Django 的 StreamingHttpResponse 在 WSGI（runserver）下只接受同步生成器。
+    这里用「后台线程跑 asyncio + 队列转发」的方式，runserver 和 uvicorn 都能用。
+    """
+    from . import agent
+
+    chunks: queue.Queue = queue.Queue(maxsize=200)
+
+    def _worker():
+        async def _run():
+            async for item in agent.stream_ask(message, history, authorization):
+                chunks.put(item)
+
+        try:
+            asyncio.run(_run())
+        except Exception:  # noqa: BLE001
+            logger.exception('[AI] SSE 后台线程异常')
+            chunks.put('data: {"type": "error", "message": "对话处理失败，请查看后端日志"}\n\n')
+        finally:
+            chunks.put(None)
+
+    threading.Thread(target=_worker, daemon=True).start()
+    while True:
+        item = chunks.get()
+        if item is None:
+            break
+        yield item
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def ai_chat_stream(request):
+    """POST /api/v1/ai/chat/stream —— SSE 流式对话。
+
+    事件：status / tool_start / tool_end / token / done / error
+    鉴权失败、参数非法、限流这类「还没开始流」的错误仍返回普通 JSON + 对应状态码，
+    前端按响应头 content-type 区分；流开始之后的错误走 error 事件。
+    """
+    if not _check_rate_limit(request.user.pk):
+        return _err(CODE_RATE_LIMIT, f'限流：每用户每分钟 {RATE_LIMIT_PER_MIN} 次', HTTP_429)
+
+    message, history, error = _validate_agent_body(request.data or {})
+    if error:
+        return error
+
+    authorization = request.META.get('HTTP_AUTHORIZATION', '')
+    response = StreamingHttpResponse(
+        _event_stream(message, history, authorization),
+        content_type='text/event-stream',
+    )
+    response['Cache-Control'] = 'no-cache'
+    response['X-Accel-Buffering'] = 'no'   # 关掉 nginx / vite 代理缓冲
+    return response
