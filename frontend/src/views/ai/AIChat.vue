@@ -117,7 +117,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { aiChat, fetchAiStatus } from '@/api/ai'
+import { fetchAiStatus } from '@/api/ai'
+import { streamChat, toolLabel } from '@/api/chat'
 import {
   DEFAULT_TITLE,
   MAX_MESSAGE_LEN,
@@ -303,24 +304,46 @@ async function sendQuestion(text) {
   session.updatedAt = Date.now()
   resort()
 
+  // 先放出占位的空回答气泡，token 到了往里追加，用户能看到逐字输出
+  session.messages.push(
+    createMessage('assistant', '', { streaming: true, status: '正在准备', steps: [] }),
+  )
+  // 取回响应式代理再改字段，直接改原始对象不会触发视图更新
+  const reply = session.messages[session.messages.length - 1]
+
   loading.value = true
   scrollToBottom()
 
   try {
-    const reply = await aiChat({
+    const result = await streamChat({
       message: text,
       history,
-      poem_id: session.poemId || undefined,
+      poemId: session.poemId || undefined,
+      onEvent(event) {
+        if (event.type === 'status') {
+          reply.status = event.message || ''
+        } else if (event.type === 'tool_start') {
+          reply.steps.push({ name: event.name, label: toolLabel(event.name), done: false })
+          reply.status = ''
+        } else if (event.type === 'tool_end') {
+          const step = reply.steps.find((item) => item.name === event.name && !item.done)
+          if (step) step.done = true
+        } else if (event.type === 'token') {
+          reply.content += event.content || ''
+          reply.status = ''
+        }
+        scrollToBottom()
+      },
     })
-    session.messages.push(
-      createMessage('assistant', reply?.reply || '（AI 没有返回内容）', {
-        model: reply?.model || '',
-      }),
-    )
+    reply.content = result.answer || reply.content || '（AI 没有返回内容）'
+    reply.toolsUsed = result.toolsUsed
   } catch (err) {
-    // 拦截器已弹过 ElMessage，这里只把原因挂在气泡上，不再重复弹
-    session.messages.push(createMessage('assistant', '', { error: describeChatError(err) }))
+    // 拦截器不在 fetch 链路里，这里统一把原因挂到气泡上
+    reply.content = ''
+    reply.error = describeChatError(err)
   } finally {
+    reply.streaming = false
+    reply.status = ''
     session.messages = trimMessages(session.messages)
     session.updatedAt = Date.now()
     loading.value = false

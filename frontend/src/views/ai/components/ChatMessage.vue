@@ -22,11 +22,21 @@
         </button>
       </template>
 
-      <!-- 正常态：纯文本插值 -->
-      <p v-else class="content">{{ message.content }}</p>
+      <!-- 过程：工具调用步骤 + 当前状态（v1.6 MCP 对话） -->
+      <ul v-if="message.steps?.length" class="steps">
+        <li v-for="(step, index) in message.steps" :key="`${step.name}-${index}`" :class="{ done: step.done }">
+          <span class="dot" aria-hidden="true">{{ step.done ? '✓' : '…' }}</span>
+          <span>{{ step.label }}{{ step.done ? '已完成' : '进行中' }}</span>
+        </li>
+      </ul>
+      <p v-if="message.status" class="status">{{ message.status }}…</p>
 
-      <div v-if="message.role === 'assistant' && message.model" class="meta">
-        <span>{{ message.model }}</span>
+      <!-- 正常态：纯文本插值 -->
+      <p v-else-if="!message.error" class="content" :class="{ streaming: message.streaming }">{{ message.content }}</p>
+
+      <div v-if="message.role === 'assistant' && (message.model || message.toolsUsed?.length)" class="meta">
+        <span v-if="message.model">{{ message.model }}</span>
+        <span v-if="message.toolsUsed?.length">工具：{{ message.toolsUsed.join('、') }}</span>
       </div>
     </div>
   </div>
@@ -141,5 +151,38 @@ const retryable = computed(() => {
   font-family: $font-mono;
   font-size: 12px;
   color: $text-placeholder;
+}
+
+/* 工具调用过程：每行一个工具，完成后打勾 */
+.steps {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: $text-secondary;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    line-height: 1.8;
+  }
+
+  .dot {
+    width: 14px;
+    text-align: center;
+    color: $text-placeholder;
+  }
+
+  li.done .dot {
+    color: $success;
+  }
+}
+
+/* 等待首个 token 时的状态提示 */
+.status {
+  margin: 0;
+  font-size: 13px;
+  color: $text-secondary;
 }
 </style>
