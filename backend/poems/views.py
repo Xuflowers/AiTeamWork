@@ -6,10 +6,6 @@
 
 错误码（SPEC §4.3）: 40001 参数校验失败 / 40101 未登录 / 40301 无权限 / 40401 资源不存在
 """
-import csv
-import io
-import json
-
 from django.db import transaction
 from django.db.models import Q
 from django.core.paginator import EmptyPage, InvalidPage
@@ -20,33 +16,18 @@ from rest_framework.response import Response
 
 from poets.models import Poet
 
+from .importing import (
+    first_error as _first_error,
+    import_rows,
+    normalize_dynasty as _normalize_dynasty,
+    parse_file_rows,
+)
 from .models import Poem
 from .serializers import (
     PoemDetailSerializer,
-    PoemImportSerializer,
     PoemListSerializer,
 )
 
-#: 朝代枚举的「宽松写法」→ 标准值。
-#: 导入是给人填 Excel 的，写「唐代」「宋朝」比选下拉更自然；但库里必须只存标准值，
-#: 否则前端朝代下拉筛不到、M6 诗人页的朝代分组也会漏。手工新增仍严格要求标准值。
-_DYNASTY_ALIASES = {
-    '唐代': '唐', '唐朝': '唐',
-    '宋代': '宋', '宋朝': '宋',
-    '汉代': '汉', '汉朝': '汉',
-    '秦代': '秦', '秦朝': '秦',
-    '隋代': '隋', '隋朝': '隋',
-    '元代': '元', '元朝': '元',
-    '明代': '明', '明朝': '明',
-    '清代': '清', '清朝': '清',
-    '先秦时期': '先秦',
-}
-
-
-def _normalize_dynasty(value):
-    """把朝代别名折成模型 choices 里的标准值；认不出就原样返回，交给序列化器报错。"""
-    text = (value or '').strip()
-    return _DYNASTY_ALIASES.get(text, text)
 
 
 # --------------------------------------------------------------------------
@@ -62,18 +43,6 @@ def _err(message, code, http_status=400):
     """失败响应"""
     return Response({'code': code, 'message': message, 'data': None},
                     status=http_status)
-
-
-def _first_error(errors):
-    """把 DRF 的嵌套错误压成一句人话"""
-    if isinstance(errors, dict):
-        for field, value in errors.items():
-            msg = _first_error(value)
-            return msg if field == 'non_field_errors' else f'{field}: {msg}'
-        return '参数校验失败'
-    if isinstance(errors, list) and errors:
-        return _first_error(errors[0])
-    return str(errors)
 
 
 def _current_user(request):
@@ -331,80 +300,16 @@ def poem_import(request):
     if not rows:
         return _err('没有可导入的数据', 40001, 400)
 
-    created = 0
-    skipped = 0
-    errors = []
-    same_title = []
-
-    for index, row in enumerate(rows, start=1):
-        # 朝代先折成标准值再进序列化器：「唐代」这类等价写法照收，
-        # 真·非法值（「唐朝人」）仍由 ChoiceField 拦下并计入 errors。
-        if isinstance(row, dict) and 'dynasty' in row:
-            row = {**row, 'dynasty': _normalize_dynasty(row.get('dynasty'))}
-        serializer = PoemImportSerializer(data=row)
-        if not serializer.is_valid():
-            errors.append({
-                'index': index,
-                'title': str(row.get('title', ''))[:50],
-                'reason': _first_error(serializer.errors),
-            })
-            continue
-
-        data = serializer.validated_data
-        title = data['title'].strip()
-        content = data['content'].strip()
-
-        if Poem.objects.filter(title=title, content=content).exists():
-            skipped += 1
-            continue
-
-        if Poem.objects.filter(title=title).exists():
-            same_title.append(title[:50])
-
-        poet = _resolve_poet(data)
-        if data.get('poet_id') and poet is None:
-            errors.append({
-                'index': index,
-                'title': title[:50],
-                'reason': '诗人 id={0} 不存在'.format(data['poet_id']),
-            })
-            continue
-
-        try:
-            Poem.objects.create(
-                title=title,
-                content=content,
-                dynasty=(data.get('dynasty') or (poet.dynasty if poet else '') or ''),
-                poet=poet,
-                translation=data.get('translation') or '',
-                appreciation=data.get('appreciation') or '',
-                tags=data.get('tags') or [],
-            )
-            created += 1
-        except Exception as exc:  # noqa: BLE001 —— 单条失败不中断整批
-            errors.append({'index': index, 'title': title[:50], 'reason': str(exc)})
-
-    return _ok({
-        'created': created,
-        'skipped': skipped,
-        'failed': len(errors),
-        'errors': errors[:50],
-        'same_title': same_title[:20],
-    }, message='导入完成：新增 {0} 条，跳过重复 {1} 条，失败 {2} 条'.format(
-        created, skipped, len(errors)))
+    result = import_rows(rows)
+    return _ok(result, message='导入完成：新增 {0} 条，跳过重复 {1} 条，失败 {2} 条'.format(
+        result['created'], result['skipped'], result['failed']))
 
 
 def _read_import_rows(request):
     """把请求体解析成 list[dict]，失败抛 ValueError"""
     upload = request.FILES.get('file')
     if upload is not None:
-        raw = upload.read()
-        name = (upload.name or '').lower()
-        if name.endswith('.json'):
-            return _parse_json_rows(raw)
-        if name.endswith('.csv'):
-            return _parse_csv_rows(raw)
-        raise ValueError('仅支持 .json 或 .csv 文件')
+        return parse_file_rows(upload.name, upload.read())
 
     if isinstance(request.data, list):
         return [r for r in request.data if isinstance(r, dict)]
@@ -417,63 +322,3 @@ def _read_import_rows(request):
             return [request.data]
 
     raise ValueError('请求体格式不正确：请上传 file（.json/.csv）或提供 items 数组')
-
-
-def _parse_json_rows(raw):
-    try:
-        payload = json.loads(raw.decode('utf-8-sig'))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError('JSON 解析失败：{0}'.format(exc)) from exc
-
-    if isinstance(payload, dict):
-        payload = payload.get('items', [])
-    if not isinstance(payload, list):
-        raise ValueError('JSON 内容必须是数组或 {"items": [...]}')
-    return [r for r in payload if isinstance(r, dict)]
-
-
-def _parse_csv_rows(raw):
-    try:
-        text = raw.decode('utf-8-sig')
-    except UnicodeDecodeError as exc:
-        raise ValueError('CSV 需为 UTF-8 编码') from exc
-
-    reader = csv.DictReader(io.StringIO(text))
-    if not reader.fieldnames or 'title' not in reader.fieldnames:
-        raise ValueError('CSV 表头必须包含 title 与 content')
-
-    rows = []
-    for record in reader:
-        row = {(k or '').strip(): (v or '').strip() for k, v in record.items()}
-        tags = row.get('tags') or ''
-        row['tags'] = [t.strip() for t in tags.replace('|', ',').split(',') if t.strip()] if tags else []
-        if row.get('poet_id') and not str(row['poet_id']).isdigit():
-            row.pop('poet_id')
-        rows.append(row)
-    return rows
-
-
-def _resolve_poet(data):
-    """按 poet_id 或 poet_name 定位诗人；poet_name 未命中时自动建档
-
-    自动建档的诗人同样只能落标准朝代值：早先这里直接把 data['dynasty'] 写进
-    Poet.dynasty，导入「宋朝」会顺手造出一个朝代越界的诗人，往后下拉框里
-    就带着脏选项。归一化后仍不是合法值的，退到「其他」。
-    """
-    poet_id = data.get('poet_id')
-    if poet_id:
-        return Poet.objects.filter(pk=poet_id).first()
-
-    name = (data.get('poet_name') or '').strip()
-    if not name:
-        return None
-
-    poet = Poet.objects.filter(name=name).first()
-    if poet is None:
-        dynasty = _normalize_dynasty(data.get('dynasty'))
-        valid = {choice for choice, _label in Poet.Dynasties.choices}
-        poet = Poet.objects.create(
-            name=name,
-            dynasty=dynasty if dynasty in valid else Poet.Dynasties.OTHER,
-        )
-    return poet
